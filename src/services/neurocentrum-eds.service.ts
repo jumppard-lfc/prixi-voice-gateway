@@ -28,9 +28,16 @@ export interface NeurocentrumRuntimeConfig {
   messages: NeurocentrumMessages;
 }
 
+export interface EdsPatientIdentity<ExistingPatient extends boolean = boolean> {
+  existingPatient: ExistingPatient;
+  firstName: string;
+  lastName: string;
+  birthDate: string;
+}
+
 export interface EdsPatientRequestEvent<
   RequestType extends string = NeurocentrumRequestType | 'pre_registration',
-  ExistingPatient extends boolean = boolean,
+  Patient extends EdsPatientIdentity | null = EdsPatientIdentity,
 > {
   event: 'patient_request.created';
   version: 1;
@@ -41,20 +48,21 @@ export interface EdsPatientRequestEvent<
     phone: string;
     durationSeconds: number;
   };
-  patient: {
-    existingPatient: ExistingPatient;
-    firstName: string;
-    lastName: string;
-    birthDate: string;
-  };
+  patient: Patient;
   request: {
     type: RequestType;
     detail: string;
   };
 }
 
-export type NeurocentrumPatientRequestEvent = EdsPatientRequestEvent<NeurocentrumRequestType, true>;
-export type PreRegistrationPatientRequestEvent = EdsPatientRequestEvent<'pre_registration', false>;
+export type NeurocentrumPatientRequestEvent = EdsPatientRequestEvent<
+  NeurocentrumRequestType,
+  EdsPatientIdentity<true>
+>;
+export type PreRegistrationPatientRequestEvent = EdsPatientRequestEvent<
+  'pre_registration',
+  EdsPatientIdentity<false>
+>;
 
 interface ConfigCacheEntry {
   config: NeurocentrumRuntimeConfig;
@@ -133,7 +141,7 @@ function isRetryable(error: AxiosError): boolean {
   return !status || status === 408 || status === 429 || status >= 500;
 }
 
-export class NeurocentrumEdsService {
+export class VoiceGatewayEdsService {
   private readonly client: AxiosInstance;
   private readonly cache = new Map<string, ConfigCacheEntry>();
   private readonly configCacheTtlMs: number;
@@ -173,7 +181,7 @@ export class NeurocentrumEdsService {
       return config;
     } catch (error) {
       if (cached && now - cached.fetchedAt <= this.lastKnownGoodTtlMs) return cached.config;
-      throw new Error(`Failed to load Neurocentrum configuration from EDS: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(`Failed to load voice-assistant configuration from EDS: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -201,7 +209,9 @@ export class NeurocentrumEdsService {
     return config;
   }
 
-  async sendPatientRequest(event: EdsPatientRequestEvent): Promise<'created' | 'duplicate'> {
+  async sendPatientRequest(
+    event: EdsPatientRequestEvent<string, EdsPatientIdentity | null>
+  ): Promise<'created' | 'duplicate'> {
     const timeout = positiveInteger(process.env.EDS_VOICE_API_TIMEOUT_MS, DEFAULT_API_TIMEOUT_MS);
     let lastError: unknown;
 
@@ -223,7 +233,7 @@ export class NeurocentrumEdsService {
       }
     }
 
-    throw new Error(`Failed to store Neurocentrum patient request in EDS: ${lastError instanceof Error ? lastError.message : String(lastError)}`);
+    throw new Error(`Failed to store patient request in EDS: ${lastError instanceof Error ? lastError.message : String(lastError)}`);
   }
 
   resetForTests(): void {
@@ -231,4 +241,9 @@ export class NeurocentrumEdsService {
   }
 }
 
-export const neurocentrumEdsService = new NeurocentrumEdsService();
+export const voiceGatewayEdsService = new VoiceGatewayEdsService();
+
+// Backwards-compatible names for existing Neurocentrum imports. All typed voice
+// bots use the same client and the same /api/voice/event contract.
+export { VoiceGatewayEdsService as NeurocentrumEdsService };
+export const neurocentrumEdsService = voiceGatewayEdsService;
