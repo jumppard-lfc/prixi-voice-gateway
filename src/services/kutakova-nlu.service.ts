@@ -1,5 +1,10 @@
 import { DateTime } from 'luxon';
-import { KutakovaHealthInsurer, KutakovaLanguage } from '../config/kutakova.config';
+import {
+  KutakovaHealthInsurer,
+  KutakovaLanguage,
+  KutakovaRequestCategory,
+  KutakovaRequestSubtype,
+} from '../config/kutakova.config';
 import { normalizeNeurocentrumDateOfBirth, normalizeNeurocentrumSpeech } from './neurocentrum-nlu.service';
 
 export function parseKutakovaLanguage(value: string): KutakovaLanguage | undefined {
@@ -13,6 +18,53 @@ export function parseKutakovaYesNo(value: string): boolean | undefined {
   const text = normalizeNeurocentrumSpeech(value);
   if (/^(1|ano|hej|samozrejme|yes|yeah|correct)(\s|$)/.test(text)) return true;
   if (/^(2|nie|no|nope|incorrect)(\s|$)/.test(text)) return false;
+  return undefined;
+}
+
+export function parseKutakovaRequestCategory(value: string): KutakovaRequestCategory | undefined {
+  const text = normalizeNeurocentrumSpeech(value);
+  if (text === '1' || /(registr|novy pacient|new patient|become.*patient)/.test(text)) return 'registration';
+  if (text === '2' || /(objed|termin|vysetren|prehliad|ockov|appointment|exam|vaccin)/.test(text)) return 'appointment';
+  if (text === '3' || /(recept|liek|predpis|prescription|medication)/.test(text)) return 'prescription';
+  if (text === '4' || /(^|\s)(pn|prace neschop|praceneschop|sick leave)(\s|$)/.test(text)) return 'sick_leave';
+  if (text === '5' || /(potvrden|posud|ziadost|vodic|zbroj|kupel|certificate|assessment|licen[cs]e)/.test(text)) return 'certificate';
+  if (text === '6' || /(infuz|injek|injection|infusion)/.test(text)) return 'treatment';
+  if (text === '7' || /(napisat|sprava|ina poziadavka|other|message|question)/.test(text)) return 'message';
+  return undefined;
+}
+
+export function parseKutakovaRequestSubtype(
+  category: KutakovaRequestCategory,
+  value: string
+): KutakovaRequestSubtype | undefined {
+  const text = normalizeNeurocentrumSpeech(value);
+  if (category === 'appointment') {
+    if (text === '1' || /(akut|nahle|acute)/.test(text)) return 'acute_exam';
+    if (text === '2' || /(prevent|preventive)/.test(text)) return 'preventive_exam';
+    if (text === '3' || /(prac|zamest|occupational|work)/.test(text)) return 'occupational_exam';
+    if (text === '4' || /(predoper|operac|preoperative|surgery)/.test(text)) return 'preoperative_exam';
+    if (text === '5' || /(ockov|vakcin|vaccin)/.test(text)) return 'vaccination';
+  }
+  if (category === 'prescription') {
+    if (text === '1' || /(dlhodob|uzivam|opakovan|long term|regular)/.test(text)) return 'long_term_medication';
+    if (text === '2' || /(novy|new)/.test(text)) return 'new_medication';
+  }
+  if (category === 'sick_leave') {
+    if (text === '1' || /(nova|novu|vystavit|new)/.test(text)) return 'sick_leave_new';
+    if (text === '2' || /(predlz|extend)/.test(text)) return 'sick_leave_extension';
+    if (text === '3' || /(ukonc|terminate|end)/.test(text)) return 'sick_leave_end';
+  }
+  if (category === 'certificate') {
+    if (text === '1' || /(integrov|posud|integrated)/.test(text)) return 'integrated_assessment';
+    if (text === '2' || /(kupel|spa)/.test(text)) return 'spa_treatment';
+    if (text === '3' || /(vodic|driv)/.test(text)) return 'drivers_license';
+    if (text === '4' || /(zbroj|firearm|gun)/.test(text)) return 'firearms_license';
+    if (text === '5' || /(zdravotny preukaz|health card)/.test(text)) return 'health_card';
+  }
+  if (category === 'treatment') {
+    if (text === '1' || /(infuz|infusion)/.test(text)) return 'infusion';
+    if (text === '2' || /(injek|injection)/.test(text)) return 'injection';
+  }
   return undefined;
 }
 

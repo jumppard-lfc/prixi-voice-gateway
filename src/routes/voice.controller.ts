@@ -553,7 +553,7 @@ export async function voiceRoutes(fastify: FastifyInstance) {
     }
 
     if (normalizedTo === KUTAKOVA_PHONE_NUMBER) {
-      fastify.log.info({ from: fromNumber, to: body.To }, 'Routing call to MUDr. Kutakova pre-registration voice bot');
+      fastify.log.info({ from: fromNumber, to: body.To }, 'Routing call to MUDr. Kutakova production voice bot');
       return startKutakovaVoiceBot(fastify, reply, body);
     }
 
