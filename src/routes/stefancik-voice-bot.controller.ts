@@ -1,7 +1,8 @@
 import { DateTime } from 'luxon';
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import twilio from 'twilio';
-import { stefancikBotConfig, stefancikRequestLabels, StefancikRequestType } from '../config/stefancik.config';
+import { stefancikBotConfig, StefancikRequestType } from '../config/stefancik.config';
+import { EdsPatientRequestEvent, voiceGatewayEdsService } from '../services/neurocentrum-eds.service';
 import { prixiService } from '../services/prixi.service';
 import { prixiVoiceSmsService } from '../services/prixi-voice-sms.service';
 import {
@@ -11,7 +12,7 @@ import {
 } from '../services/stefancik-call-context.service';
 import { parseStefancikRequestType } from '../services/stefancik-nlu.service';
 import { StefancikSession, stefancikSessionService } from '../services/stefancik-session.service';
-import { ClinicConfig, VoicemailRecordedEvent } from '../types';
+import { ClinicConfig } from '../types';
 
 const VoiceResponse = twilio.twiml.VoiceResponse;
 const sayOptions: Record<string, any> = { language: 'sk-SK', voice: 'Google.sk-SK-Wavenet-B' };
@@ -98,27 +99,30 @@ function requestDetail(session: StefancikSession): string {
   }
 }
 
-function buildEvent(session: StefancikSession, detail: string): VoicemailRecordedEvent {
+type StefancikEdsRequestType = Exclude<StefancikRequestType, 'office_hours'> | 'opening_hours';
+type StefancikPatientRequestEvent = EdsPatientRequestEvent<StefancikEdsRequestType, null>;
+
+function edsRequestType(requestType: StefancikRequestType): StefancikEdsRequestType {
+  return requestType === 'office_hours' ? 'opening_hours' : requestType;
+}
+
+function buildPatientRequestEvent(session: StefancikSession, detail: string): StefancikPatientRequestEvent {
   const endedAt = new Date().toISOString();
   return {
-    event: 'voicemail_recorded',
+    event: 'patient_request.created',
+    version: 1,
     clinicId: session.clinicId,
-    phone: session.phone,
-    routingPhoneNumber: session.routingPhoneNumber,
-    durationSeconds: Math.max(0, Math.round((Date.parse(endedAt) - Date.parse(session.startedAt)) / 1_000)),
-    callStartedAt: session.startedAt,
-    callEndedAt: endedAt,
-    providerCallId: session.callSid,
-    nameUrl: '',
-    birthYearUrl: '',
-    problemUrl: '',
-    nameTranscript: '',
-    birthYearTranscript: '',
-    problemTranscript: [
-      '[Voice-bot urologicko-andrologická ambulancia MUDr. Jána Štefančíka]',
-      `Kategória: ${stefancikRequestLabels[session.requestType!]}`,
-      `Požiadavka: ${detail}`,
-    ].join('\n'),
+    callSid: session.callSid,
+    occurredAt: endedAt,
+    call: {
+      phone: session.phone,
+      durationSeconds: Math.max(0, Math.round((Date.parse(endedAt) - Date.parse(session.startedAt)) / 1_000)),
+    },
+    patient: null,
+    request: {
+      type: edsRequestType(session.requestType!),
+      detail,
+    },
   };
 }
 
@@ -126,7 +130,12 @@ async function persistRequest(fastify: FastifyInstance, session: StefancikSessio
   if (!session.requestType) return;
   const detail = requestDetail(session);
   try {
-    await prixiService.sendEvent(buildEvent(session, detail), 3, `voicemail_recorded:${session.callSid}`);
+    const event = buildPatientRequestEvent(session, detail);
+    const result = await voiceGatewayEdsService.sendPatientRequest(event);
+    fastify.log.info(
+      { callSid: session.callSid, clinicId: session.clinicId, requestType: event.request.type, result },
+      'MUDr. Stefancik request stored in EDS'
+    );
   } catch (error) {
     fastify.log.error(
       { err: error, callSid: session.callSid, clinicId: session.clinicId },

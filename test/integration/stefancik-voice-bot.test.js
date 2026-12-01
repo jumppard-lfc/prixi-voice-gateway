@@ -9,10 +9,11 @@ process.env.TWILIO_AUTH_TOKEN = process.env.TWILIO_AUTH_TOKEN || 'test-auth-toke
 const app = require('../../src/app').default;
 const { prixiService } = require('../../src/services/prixi.service');
 const { prixiVoiceSmsService } = require('../../src/services/prixi-voice-sms.service');
+const { voiceGatewayEdsService } = require('../../src/services/neurocentrum-eds.service');
 
 const originalGetVoiceAssistantConfig = prixiService.getVoiceAssistantConfig.bind(prixiService);
-const originalSendEvent = prixiService.sendEvent.bind(prixiService);
 const originalSendSms = prixiVoiceSmsService.send.bind(prixiVoiceSmsService);
+const originalSendPatientRequest = voiceGatewayEdsService.sendPatientRequest.bind(voiceGatewayEdsService);
 const originalNow = Settings.now;
 let sentEvents = [];
 let sentSms = [];
@@ -77,7 +78,10 @@ test.before(async () => {
       healthcareProviderId: 200,
     };
   };
-  prixiService.sendEvent = async event => sentEvents.push(event);
+  voiceGatewayEdsService.sendPatientRequest = async event => {
+    sentEvents.push(event);
+    return 'created';
+  };
   prixiVoiceSmsService.send = async input => {
     sentSms.push(input);
     return { status: 'sent', smsLogId: 22 };
@@ -95,8 +99,8 @@ test.beforeEach(() => {
 test.after(async () => {
   Settings.now = originalNow;
   prixiService.getVoiceAssistantConfig = originalGetVoiceAssistantConfig;
-  prixiService.sendEvent = originalSendEvent;
   prixiVoiceSmsService.send = originalSendSms;
+  voiceGatewayEdsService.sendPatientRequest = originalSendPatientRequest;
   await app.close();
 });
 
@@ -125,7 +129,22 @@ test('termín odošle do eČakárne cez SMS a uloží informačnú požiadavku',
   assert.equal(sentSms.length, 1);
   assert.match(sentSms[0].message, /ecakaren\.sk\/lekari\/jan-stefancik/);
   assert.equal(sentEvents.length, 1);
-  assert.match(sentEvents[0].problemTranscript, /A\) Žiadosť o termín/);
+  assert.deepEqual(sentEvents[0], {
+    event: 'patient_request.created',
+    version: 1,
+    clinicId: '171',
+    callSid: 'CA-STEFANCIK-APPOINTMENT-1',
+    occurredAt: sentEvents[0].occurredAt,
+    call: {
+      phone: '+421905111222',
+      durationSeconds: sentEvents[0].call.durationSeconds,
+    },
+    patient: null,
+    request: {
+      type: 'appointment',
+      detail: 'Pacient bol nasmerovaný do eČakárne; SMS s odkazom bola vyžiadaná.',
+    },
+  });
 });
 
 test('v rannom okne prijme konkrétny odkaz o liekoch', async () => {
@@ -134,7 +153,20 @@ test('v rannom okne prijme konkrétny odkaz o liekoch', async () => {
   assert.match(prompt.body, /meno a priezvisko pacienta, názov lieku/);
   const completion = await answer('CA-STEFANCIK-RX-1', 'Ján Novák, Tamsulosin nula celá štyri miligramu, dve balenia');
   assert.match(completion.body, /požiadavku na lieky som zaznamenala/);
-  assert.match(sentEvents[0].problemTranscript, /Tamsulosin/);
+  assert.equal(sentEvents[0].event, 'patient_request.created');
+  assert.equal(sentEvents[0].request.type, 'prescription');
+  assert.match(sentEvents[0].request.detail, /Tamsulosin/);
+});
+
+test('výsledky a ordinačné hodiny posiela ako štruktúrované EDS kategórie', async () => {
+  await incoming('CA-STEFANCIK-RESULTS-1');
+  await answer('CA-STEFANCIK-RESULTS-1', 'výsledky');
+
+  await incoming('CA-STEFANCIK-HOURS-1');
+  await answer('CA-STEFANCIK-HOURS-1', 'ordinačné hodiny');
+
+  assert.deepEqual(sentEvents.map(event => event.request.type), ['results', 'opening_hours']);
+  assert.ok(sentEvents.every(event => event.event === 'patient_request.created'));
 });
 
 test('mimo ranného okna liekový odkaz neprijme, ale výsledky správne odkáže', async () => {
