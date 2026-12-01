@@ -85,7 +85,7 @@ export function parseDentbodyIntents(value: string): DentbodyIntent[] {
   if (digitMap[text]) return digitMap[text];
 
   add('retrospective_image', /(spatne|stara|starsia|znova|dodatocne|neskor).*\b(snim|rtg|r[eo]ntgen)|\b(snim|rtg|r[eo]ntgen).*\b(spatne|stara|starsia|znova|dodatocne|neskor)/);
-  add('office_hours', /(ordinac|otvarac|otvorene|otvoreni|kedy.*(ordin|otvor)|dokedy|pracovn.*hodin|obedn.*prest|vikend|zajtra)/);
+  add('office_hours', /(ordin\p{L}*|otvar\p{L}*|otvor\p{L}*|kedy.*(ordin|otvor|zatvar|konc)|dokedy|do kedy|do kolkej|od kedy|od kolkej|pracovn.*hodin|obedn.*prest|vikend|zajtra)/u);
   add('appointment', /(objedna|rezerv|termin|na pockanie|bez objednania|treba sa hlasit)/);
   add('referral', /(ziadank|vymenn|listok od lekar|papier od lekar|odporuc|bez listka|bez papier)/);
   add('floor', /(poschod|podlazi)/);
@@ -261,7 +261,12 @@ export function dentbodyOfficeHoursResponse(
   }
   if (/zajtra/.test(text)) return scheduleForDay(now.plus({ days: 1 }).weekday);
 
-  const asksAboutToday = /(dnes|teraz|aktualne|momentalne|dokedy)/.test(text);
+  const asksForTodaySchedule = /\bdnes\b/.test(text)
+    && !/(dokedy|do kedy|do kolkej|teraz|aktualne|momentalne)/.test(text)
+    && /(ako.*(ordin|otvor)|ordinac.*hodin|otvarac.*hodin|od kedy|od kolkej)/.test(text);
+  if (asksForTodaySchedule) return scheduleForDay(now.weekday);
+
+  const asksAboutToday = /(dnes|teraz|aktualne|momentalne|dokedy|do kedy|do kolkej|kedy.*(zatvar|konc))/.test(text);
   if (!asksAboutToday) {
     return {
       text: 'Ordinačné hodiny sú v pondelok od siedmej tridsať do dvanástej tridsať a od trinástej do šestnástej tridsať. V utorok, stredu a štvrtok od siedmej tridsať do dvanástej tridsať a od trinástej do pätnástej. V piatok od siedmej tridsať do trinástej.',

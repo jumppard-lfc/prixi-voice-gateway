@@ -74,6 +74,26 @@ test('všetky dynamické varianty ordinačných hodín majú vlastnú nahrávku'
   }
 });
 
+test('rozumie prirodzeným formuláciám o dnešných ordinačných hodinách', () => {
+  const mondayMorning = DateTime.fromISO('2026-10-26T10:00:00', { zone: 'Europe/Bratislava' });
+  const cases = [
+    ['Ako dnes ordinujete?', 'hoursMonday'],
+    ['Aké máte dnes ordinačné hodiny?', 'hoursMonday'],
+    ['Dokedy dnes ordinujete?', 'openMondayMorning'],
+    ['Do kedy dnes ordinujete?', 'openMondayMorning'],
+    ['Do koľkej ste dnes otvorení?', 'openMondayMorning'],
+  ];
+
+  for (const [question, expectedAudioKey] of cases) {
+    assert.deepEqual(parseDentbodyIntents(question), ['office_hours'], question);
+    assert.deepEqual(
+      dentbodyOfficeHoursResponse(question, mondayMorning).audioKeys,
+      [expectedAudioKey],
+      question
+    );
+  }
+});
+
 test('rozpozná viac informačných zámerov v jednej prirodzenej otázke', () => {
   assert.deepEqual(
     parseDentbodyIntents('Treba sa objednať a potrebujem výmenný lístok?'),

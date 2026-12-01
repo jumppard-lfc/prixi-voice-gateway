@@ -59,7 +59,7 @@ function hasAudioFiles(audioKeys: DentbodyAudioKey[]): boolean {
 }
 
 function appendSpoken(
-  twiml: InstanceType<typeof VoiceResponse>,
+  twiml: Pick<InstanceType<typeof VoiceResponse>, 'say' | 'play'>,
   request: FastifyRequest,
   content: DentbodySpokenResponse
 ): void {
@@ -89,14 +89,12 @@ function renderEnd(reply: FastifyReply, content: DentbodySpokenResponse): Fastif
 function renderPrompt(
   reply: FastifyReply,
   session: DentbodySession,
-  content: DentbodySpokenResponse
+  content: DentbodySpokenResponse,
+  allowBargeIn = false
 ): FastifyReply {
   dentbodySessionService.save(session);
   const twiml = new VoiceResponse();
-  // Finish the prompt before listening. This prevents ambient speech or radio
-  // from interrupting the bot and being mistaken for the caller's answer.
-  appendSpoken(twiml, reply.request, content);
-  twiml.gather({
+  const gatherOptions = {
     input: ['speech', 'dtmf'],
     action: '/voice/dentbody/answer',
     method: 'POST',
@@ -107,7 +105,17 @@ function renderPrompt(
     language: 'sk-SK',
     numDigits: 1,
     hints: 'ordinačné hodiny, otvorené, objednať sa, žiadanka, výmenný lístok, platba kartou, platba v hotovosti, priama platba, nezmluvná ambulancia, zdravotná poisťovňa, adresa, kde sa nachádza ambulancia, kde vás nájdem, na ktorom poschodí, kam mám ísť, Fedinova, Petržalka, snímka, výsledok, popis, cenník, deti, imobilný pacient',
-  } as any);
+  } as any;
+
+  if (allowBargeIn) {
+    // The long keypad menu can be interrupted immediately by speech or one
+    // digit. Other prompts remain protected from ambient radio and voices.
+    const gather = twiml.gather({ ...gatherOptions, bargeIn: true });
+    appendSpoken(gather, reply.request, content);
+  } else {
+    appendSpoken(twiml, reply.request, content);
+    twiml.gather(gatherOptions);
+  }
   twiml.redirect('/voice/dentbody/prompt');
   return reply.type('text/xml').send(twiml.toString());
 }
@@ -154,7 +162,7 @@ export async function dentbodyVoiceBotRoutes(fastify: FastifyInstance): Promise<
       dentbodySessionService.delete(session.callSid);
       return renderEnd(reply, copy.fallback);
     }
-    return renderPrompt(reply, session, copy.retry);
+    return renderPrompt(reply, session, copy.retry, true);
   });
 
   fastify.post('/dentbody/answer', async (request, reply) => {
@@ -169,7 +177,7 @@ export async function dentbodyVoiceBotRoutes(fastify: FastifyInstance): Promise<
         dentbodySessionService.delete(session.callSid);
         return renderEnd(reply, copy.fallback);
       }
-      return renderPrompt(reply, session, copy.retry);
+      return renderPrompt(reply, session, copy.retry, true);
     }
 
     const intents = parseDentbodyIntents(answer);
@@ -190,7 +198,7 @@ export async function dentbodyVoiceBotRoutes(fastify: FastifyInstance): Promise<
         dentbodySessionService.delete(session.callSid);
         return renderEnd(reply, copy.fallback);
       }
-      return renderPrompt(reply, session, copy.retry);
+      return renderPrompt(reply, session, copy.retry, true);
     }
 
     session.failedAttempts = 0;

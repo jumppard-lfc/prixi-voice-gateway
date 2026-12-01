@@ -146,6 +146,8 @@ test('nepochopená otázka ponúkne krátky číselný fallback', async () => {
   const response = await answer(callSid, 'modrá obloha');
 
   assert.match(response.body, /dentbody-04-retry-v2\.wav/);
+  assert.match(response.body, /<Gather[^>]*bargeIn="true"[^>]*>[\s\S]*dentbody-04-retry-v2\.wav[\s\S]*<\/Gather>/);
+  assert.ok(response.body.indexOf('<Gather') < response.body.indexOf('dentbody-04-retry-v2.wav'));
 });
 
 test('číselná voľba päť prehrá novú informáciu o platbe a cenníku', async () => {
