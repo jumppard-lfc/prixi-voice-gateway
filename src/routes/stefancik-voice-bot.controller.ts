@@ -25,8 +25,8 @@ const copy = {
   prescriptionClosed: 'Dovolali ste sa mimo času na prijímanie požiadaviek. Ohľadom liekov, prosím, zavolajte v pracovný deň doobeda medzi siedmou tridsať a desiatou tridsať. Ďakujem a dovidenia.',
   results: 'Ohľadom výsledkov, prosím, zavolajte v pracovný deň medzi desiatou tridsať a dvanástou. Ďakujem a dovidenia.',
   resultsClosed: 'Ambulancia už teraz neordinuje. Ohľadom výsledkov, prosím, zavolajte v pracovný deň medzi desiatou tridsať a dvanástou. Ďakujem a dovidenia.',
-  appointmentWithSms: 'Na vyšetrenie sa objednajte online cez eČakáreň. Odkaz vám pošlem v SMS správe. Ak by správa neprišla, adresa je e čakáreň bodka sk, lomka lekári, lomka Ján Štefančík. Ďakujem a dovidenia.',
-  appointmentWithoutSms: 'Na vyšetrenie sa objednajte online cez eČakáreň. Adresa je e čakáreň bodka sk, lomka lekári, lomka Ján Štefančík. Ďakujem a dovidenia.',
+  appointmentWithSms: 'Na vyšetrenie sa objednajte online cez eČakáreň. Odkaz vám pošlem v SMS správe. Ak by správa neprišla, adresa je e čakáreň bodka es ká, lomka lekári, lomka Ján Štefančík. Ďakujem a dovidenia.',
+  appointmentWithoutSms: 'Na vyšetrenie sa objednajte online cez eČakáreň. Adresa je e čakáreň bodka es ká, lomka lekári, lomka Ján Štefančík. Ďakujem a dovidenia.',
   expired: 'Hovor sa nepodarilo dokončiť. Zavolajte, prosím, znova. Dovidenia.',
   technical: 'Momentálne máme technický problém a vašu požiadavku nevieme bezpečne zaznamenať. Skúste, prosím, zavolať neskôr. Dovidenia.',
 };

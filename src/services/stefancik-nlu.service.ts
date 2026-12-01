@@ -12,9 +12,17 @@ export function normalizeStefancikSpeech(value: string): string {
 
 export function parseStefancikRequestType(value: string): StefancikRequestType | undefined {
   const text = normalizeStefancikSpeech(value);
-  if (/^(1|jeden|jedna|jednotka)$/.test(text) || /(objedna|termin|rezerv|ecakar)/.test(text)) return 'appointment';
-  if (/^(2|dva|dvojka)$/.test(text) || /(vysled|nale[zž]|laborator|krv)/.test(text)) return 'results';
-  if (/^(3|tri|trojka)$/.test(text) || /(recept|predpis|liek|medikament)/.test(text)) return 'prescription';
-  if (/^(4|styri|stvorka)$/.test(text) || /(ordinac|otvoren|kedy.*ordin|pracovn.*hodin)/.test(text)) return 'office_hours';
+  if (/^(1|jeden|jedna|jednotka)$/.test(text)) return 'appointment';
+  if (/^(2|dva|dvojka)$/.test(text)) return 'results';
+  if (/^(3|tri|trojka)$/.test(text)) return 'prescription';
+  if (/^(4|styri|stvorka)$/.test(text)) return 'office_hours';
+
+  if (/(vysled|nale[zž]|laborator|krv)/.test(text)) return 'results';
+  if (/(ordinac|otvoren|kedy.*ordin|pracovn.*hodin)/.test(text)) return 'office_hours';
+
+  const mentionsExplicitAppointment = /(termin|kontrol|vysetren|navstev|ecakar)/.test(text);
+  if (mentionsExplicitAppointment && /(objedna|rezerv)/.test(text)) return 'appointment';
+  if (/(recept|predpis|liek|tablet|medikament)/.test(text)) return 'prescription';
+  if (/(objedna|termin|rezerv|ecakar)/.test(text)) return 'appointment';
   return undefined;
 }

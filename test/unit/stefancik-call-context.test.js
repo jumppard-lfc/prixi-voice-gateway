@@ -34,6 +34,12 @@ test('rozozná štyri dohodnuté kategórie hlasom aj klávesnicou', () => {
   assert.equal(parseStefancikRequestType('4'), 'office_hours');
 });
 
+test('objednanie liekov nezamení za objednanie na vyšetrenie', () => {
+  assert.equal(parseStefancikRequestType('chcel by som si objednať lieky'), 'prescription');
+  assert.equal(parseStefancikRequestType('potrebujem objednať tablety'), 'prescription');
+  assert.equal(parseStefancikRequestType('chcem sa objednať na kontrolu kvôli liekom'), 'appointment');
+});
+
 test('odlišuje konfigurované ordinačné hodiny od ranného okna PriXi', () => {
   const mondayMorning = DateTime.fromISO('2026-11-23T08:30:00+01:00');
   const tuesdayMorning = DateTime.fromISO('2026-11-24T08:30:00+01:00');

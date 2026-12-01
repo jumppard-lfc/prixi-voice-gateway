@@ -126,6 +126,7 @@ test('termín odošle do eČakárne cez SMS a uloží informačnú požiadavku',
   await new Promise(resolve => setImmediate(resolve));
   assert.match(response.body, /eČakáreň/);
   assert.match(response.body, /SMS správe/);
+  assert.match(response.body, /bodka es ká/);
   assert.equal(sentSms.length, 1);
   assert.match(sentSms[0].message, /ecakaren\.sk\/lekari\/jan-stefancik/);
   assert.equal(sentEvents.length, 1);
@@ -145,6 +146,19 @@ test('termín odošle do eČakárne cez SMS a uloží informačnú požiadavku',
       detail: 'Pacient bol nasmerovaný do eČakárne; SMS s odkazom bola vyžiadaná.',
     },
   });
+});
+
+test('vetu objednať lieky spracuje ako recept a neodošle objednávaciu SMS', async () => {
+  await incoming('CA-STEFANCIK-RX-ORDER-1');
+  const prompt = await answer('CA-STEFANCIK-RX-ORDER-1', 'chcel by som si objednať lieky');
+
+  assert.match(prompt.body, /meno a priezvisko pacienta, názov lieku/);
+  assert.equal(sentSms.length, 0);
+  assert.equal(sentEvents.length, 0);
+
+  await answer('CA-STEFANCIK-RX-ORDER-1', 'Ján Novák, Tamsulosin nula celá štyri miligramu, dve balenia');
+  assert.equal(sentEvents.length, 1);
+  assert.equal(sentEvents[0].request.type, 'prescription');
 });
 
 test('v rannom okne prijme konkrétny odkaz o liekoch', async () => {
