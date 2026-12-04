@@ -10,6 +10,7 @@ import {
   isLenerovaConversationFinish,
   isLenerovaInformationMenuChoice,
   parseLenerovaRequestType,
+  parseLenerovaUnavailableRequestType,
 } from '../services/lenerova-nlu.service';
 import { buildLenerovaInformationAnswer } from '../services/lenerova-information.service';
 import {
@@ -32,11 +33,12 @@ const MAX_ANSWERED_INFORMATION_QUESTIONS = 10;
 
 const copy = {
   greeting: 'Dobrý deň, dovolali ste sa virtuálnej sestričke pani doktorky Lenerovej. Ako pomôžem?',
-  menuRetry: 'Prepáčte, nerozumela som. Pre recept stlačte jednotku. Pre požiadavku na termín dvojku. Pre zmenu alebo zrušenie termínu trojku. Pre zhoršenie stavu štvorku. Pre dokumenty a administratívu päťku. Ak ste nový pacient šestku. Pre organizačné informácie sedmičku.',
+  menuRetry: 'Prepáčte, nerozumela som. Pre zmenu alebo zrušenie termínu stlačte jednotku. Pre zhoršenie stavu dvojku. Pre dokumenty a administratívu trojku. Ak ste nový pacient štvorku. Pre organizačné informácie päťku.',
   name: 'Povedzte, prosím, meno a priezvisko pacienta, ktorého sa požiadavka týka.',
   birthYear: 'Povedzte, prosím, rok narodenia pacienta.',
   retry: 'Prepáčte, odpoveď som nezachytila. Skúste to, prosím, ešte raz. ',
   informationFollowUp: 'Je to všetko, alebo vám môžem pomôcť ešte s niečím?',
+  unavailableRequest: 'Žiadosti o recept ani nové termíny zatiaľ telefonická asistentka nevybavuje.',
   continue: 'Nech sa páči. S čím ďalším vám môžem pomôcť?',
   closing: 'Ďakujem za zavolanie. Prajem príjemný deň. Dovidenia.',
   expired: 'Hovor sa nepodarilo dokončiť. Zavolajte, prosím, znova. Dovidenia.',
@@ -85,7 +87,7 @@ function renderPrompt(
     language: 'sk-SK',
     ...(isMenu ? {
       numDigits: 1,
-      hints: 'áno, nie, ďakujem, recept, termín kontroly, zmena termínu, zrušenie termínu, zhoršenie stavu, dokument, nový pacient, ordinačné hodiny',
+      hints: 'áno, nie, ďakujem, zmena termínu, zrušenie termínu, zhoršenie stavu, dokument, nový pacient, ordinačné hodiny',
     } : {}),
   } as any);
   gather.say(sayOptions, promptOverride || promptFor(session, retry));
@@ -109,20 +111,27 @@ function resetForNextRequest(session: LenerovaSession): void {
   session.attempts = 0;
 }
 
-function renderInformationAnswer(reply: FastifyReply, session: LenerovaSession, question: string): FastifyReply {
+function renderFollowUpAnswer(reply: FastifyReply, session: LenerovaSession, answer: string): FastifyReply {
   session.step = 'information_follow_up';
   session.requestType = undefined;
   session.patientName = undefined;
   session.birthYear = undefined;
   session.detail = undefined;
   session.attempts = 0;
-  const answer = buildLenerovaInformationAnswer(session.config, question);
   session.answeredInformationQuestions += 1;
   if (session.answeredInformationQuestions >= MAX_ANSWERED_INFORMATION_QUESTIONS) {
     lenerovaSessionService.delete(session.callSid);
     return renderEnd(reply, `${answer} ${copy.closing}`);
   }
   return renderPrompt(reply, session, false, `${answer} ${copy.informationFollowUp}`);
+}
+
+function renderInformationAnswer(reply: FastifyReply, session: LenerovaSession, question: string): FastifyReply {
+  return renderFollowUpAnswer(reply, session, buildLenerovaInformationAnswer(session.config, question));
+}
+
+function renderUnavailableRequest(reply: FastifyReply, session: LenerovaSession): FastifyReply {
+  return renderFollowUpAnswer(reply, session, copy.unavailableRequest);
 }
 
 async function loadConfig(): Promise<ClinicConfig> {
@@ -331,6 +340,10 @@ export async function lenerovaVoiceBotRoutes(fastify: FastifyInstance): Promise<
         return renderPrompt(reply, session, false, copy.continue);
       }
 
+      if (parseLenerovaUnavailableRequestType(answer)) {
+        return renderUnavailableRequest(reply, session);
+      }
+
       const nextRequestType = parseLenerovaRequestType(answer);
       if (!nextRequestType) return renderPrompt(reply, session, true, copy.menuRetry);
       if (nextRequestType === 'information') {
@@ -349,6 +362,9 @@ export async function lenerovaVoiceBotRoutes(fastify: FastifyInstance): Promise<
     }
 
     if (session.step === 'main_menu') {
+      if (parseLenerovaUnavailableRequestType(answer)) {
+        return renderUnavailableRequest(reply, session);
+      }
       const requestType = parseLenerovaRequestType(answer);
       if (!requestType) return renderPrompt(reply, session, true);
       if (requestType === 'information') {
@@ -381,6 +397,9 @@ export async function lenerovaVoiceBotRoutes(fastify: FastifyInstance): Promise<
     }
 
     if (session.requestType === 'information') {
+      if (parseLenerovaUnavailableRequestType(answer)) {
+        return renderUnavailableRequest(reply, session);
+      }
       return renderInformationAnswer(reply, session, answer);
     }
 

@@ -40,7 +40,7 @@ export function parseLenerovaInformationTopic(value: string): LenerovaInformatio
 
 export function isLenerovaInformationMenuChoice(value: string): boolean {
   const text = normalizeLenerovaSpeech(value);
-  return /^(7|sedem|sedmicka|organizacna informacia|organizacne informacie)$/.test(text);
+  return /^(5|pat|patka|organizacna informacia|organizacne informacie)$/.test(text);
 }
 
 export function isLenerovaConversationFinish(value: string): boolean {
@@ -56,13 +56,11 @@ export function isLenerovaConversationContinue(value: string): boolean {
 
 export function parseLenerovaRequestType(value: string): LenerovaRequestType | undefined {
   const text = normalizeLenerovaSpeech(value);
-  if (/^(1|jeden|jedna|jednotka)$/.test(text)) return 'prescription';
-  if (/^(2|dva|dvojka)$/.test(text)) return 'appointment';
-  if (/^(3|tri|trojka)$/.test(text)) return 'appointment_change';
-  if (/^(4|styri|stvorka)$/.test(text)) return 'worsening';
-  if (/^(5|pat|patka)$/.test(text)) return 'administration';
-  if (/^(6|sest|sestka)$/.test(text)) return 'new_patient';
-  if (/^(7|sedem|sedmicka)$/.test(text)) return 'information';
+  if (/^(1|jeden|jedna|jednotka)$/.test(text)) return 'appointment_change';
+  if (/^(2|dva|dvojka)$/.test(text)) return 'worsening';
+  if (/^(3|tri|trojka)$/.test(text)) return 'administration';
+  if (/^(4|styri|stvorka)$/.test(text)) return 'new_patient';
+  if (/^(5|pat|patka)$/.test(text)) return 'information';
 
   if (/(zmenit|zrusit|prelozit|preobjednat|nemozem prist).*(termin|kontrol)|termin.*(zmenit|zrusit|prelozit)/.test(text)) {
     return 'appointment_change';
@@ -74,8 +72,20 @@ export function parseLenerovaRequestType(value: string): LenerovaRequestType | u
     /(ordinac|kedy.*ordin|otvoren|adres|kde.*(ambul|ordin|pracovisk)|pracovisk|poistovn|zmluv|zastup|dovolenk|nepritomn|stupav|malack)/.test(text)
     || isLenerovaContactQuestion(text)
   ) return 'information';
+  return undefined;
+}
+
+export type LenerovaUnavailableRequestType = 'prescription' | 'appointment';
+
+export function parseLenerovaUnavailableRequestType(
+  value: string
+): LenerovaUnavailableRequestType | undefined {
+  const text = normalizeLenerovaSpeech(value);
+  if (parseLenerovaRequestType(text)) return undefined;
   const mentionsExplicitAppointment = /(termin|kontrol|vysetren|navstev)/.test(text);
-  if (mentionsExplicitAppointment && /(objedna|chcem|potrebujem|prosim)/.test(text)) return 'appointment';
+  if (mentionsExplicitAppointment && /(objedna|chcem|potrebujem|prosim)/.test(text)) {
+    return 'appointment';
+  }
   if (
     /(recept|predpis|e recept|dochadz.*liek|dosl.*liek|min.*sa.*liek|pravideln.*liek)/.test(text)
     || /\b(objedna|chcem|potrebujem|prosim|vystavit).*\b(liek|tablet|medikament)/.test(text)

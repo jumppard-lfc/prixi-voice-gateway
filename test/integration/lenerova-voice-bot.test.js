@@ -127,32 +127,29 @@ test('presmerovanie z ambulantného mobilu spustí rovnaký produkčný flow', a
   assert.match(response.body, /\/voice\/lenerova\/answer/);
 });
 
-test('recept odošle meno, rok narodenia a detail do PriXi kliniky 172', async () => {
-  const callSid = 'CA-LENEROVA-PRESCRIPTION-0000000001';
+test('zmena termínu odošle meno, rok narodenia a detail do PriXi kliniky 172', async () => {
+  const callSid = 'CA-LENEROVA-APPOINTMENT-CHANGE-000001';
   await incoming(callSid);
   assert.match((await answer(callSid, '1', true)).body, /meno a priezvisko pacienta/);
   assert.match((await answer(callSid, 'Ján Novák')).body, /rok narodenia pacienta/);
-  assert.match((await answer(callSid, '1980')).body, /názov pravidelne užívaného lieku/);
-  const completion = await answer(
-    callSid,
-    'Sertralín päťdesiat miligramov raz denne, zostávajú mi tri tablety'
-  );
+  assert.match((await answer(callSid, '1980')).body, /dátum pôvodného termínu.*zmeniť alebo zrušiť/);
+  const completion = await answer(callSid, 'Termín 15. decembra potrebujem zrušiť');
 
-  assert.match(completion.body, /žiadosť o recept som odoslala ambulancii/);
+  assert.match(completion.body, /požiadavku som odoslala ambulancii/);
   assert.equal(sentEvents.length, 1);
   assert.equal(sentEvents[0].clinicId, '172');
   assert.equal(sentEvents[0].routingPhoneNumber, '+421907808677');
   assert.equal(sentEvents[0].phone, '+421905111222');
   assert.equal(sentEvents[0].nameTranscript, 'Ján Novák');
   assert.equal(sentEvents[0].birthYearTranscript, '1980');
-  assert.match(sentEvents[0].problemTranscript, /Kategória: žiadosť o opakovaný recept/);
-  assert.match(sentEvents[0].problemTranscript, /Sertralín/);
+  assert.match(sentEvents[0].problemTranscript, /Kategória: zmena alebo zrušenie existujúceho termínu/);
+  assert.match(sentEvents[0].problemTranscript, /15. decembra/);
   assert.doesNotMatch(sentEvents[0].problemTranscript, /Demo požiadavka/);
   assert.equal(emailedEvents.length, 1);
   assert.equal(emailedEvents[0], sentEvents[0]);
 });
 
-test('objednanie liekov sa rozpozná ako recept, nie ako termín', async () => {
+test('žiadosť o lieky sa odmietne a neodošle ambulancii', async () => {
   const callSid = 'CA-LENEROVA-MEDICATION-ORDER-00000001';
   await incoming(callSid);
   const response = await answer(
@@ -160,25 +157,36 @@ test('objednanie liekov sa rozpozná ako recept, nie ako termín', async () => {
     'Dobrý deň, pri telefóne Matej Skok a chcel by som si objednať lieky'
   );
 
-  assert.match(response.body, /meno a priezvisko pacienta/i);
-  assert.doesNotMatch(response.body, /pravidelnú kontrolu|požiadavku na termín/i);
+  assert.match(response.body, /Žiadosti o recept ani nové termíny zatiaľ telefonická asistentka nevybavuje/i);
+  assert.match(response.body, /môžem pomôcť ešte s niečím/i);
+  assert.doesNotMatch(response.body, /meno a priezvisko pacienta/i);
   assert.equal(sentEvents.length, 0);
   assert.equal(emailedEvents.length, 0);
 });
 
-test('žiadosť o termín nevytvorí rezerváciu ani neponúka voľné sloty', async () => {
+test('žiadosť o nový termín sa odmietne a neodošle ambulancii', async () => {
   const callSid = 'CA-LENEROVA-APPOINTMENT-00000000001';
   await incoming(callSid);
-  await answer(callSid, 'chcem termín kontroly');
-  await answer(callSid, 'Mária Kováčová');
-  await answer(callSid, '1975');
-  const completion = await answer(callSid, 'najlepšie niekedy budúci mesiac dopoludnia');
+  const response = await answer(callSid, 'chcem termín kontroly');
 
-  assert.match(completion.body, /Toto nie je potvrdenie rezervácie/);
-  assert.doesNotMatch(completion.body, /voľný termín|rezervácia je potvrdená/i);
-  assert.equal(sentEvents.length, 1);
-  assert.match(sentEvents[0].problemTranscript, /žiadosť o termín kontroly/);
-  assert.match(sentEvents[0].problemTranscript, /Konkrétny termín nebol rezervovaný/);
+  assert.match(response.body, /Žiadosti o recept ani nové termíny zatiaľ telefonická asistentka nevybavuje/i);
+  assert.match(response.body, /môžem pomôcť ešte s niečím/i);
+  assert.doesNotMatch(response.body, /meno a priezvisko pacienta|voľný termín/i);
+  assert.equal(sentEvents.length, 0);
+  assert.equal(emailedEvents.length, 0);
+});
+
+test('fallback menu ponúka iba päť aktívnych možností', async () => {
+  const callSid = 'CA-LENEROVA-FIVE-OPTIONS-0000000001';
+  await incoming(callSid);
+  const response = await answer(callSid, 'nerozumiem ponuke');
+
+  assert.match(response.body, /zmenu alebo zrušenie termínu stlačte jednotku/i);
+  assert.match(response.body, /zhoršenie stavu dvojku/i);
+  assert.match(response.body, /dokumenty a administratívu trojku/i);
+  assert.match(response.body, /nový pacient štvorku/i);
+  assert.match(response.body, /organizačné informácie päťku/i);
+  assert.doesNotMatch(response.body, /Pre recept|požiadavku na termín/i);
 });
 
 test('otázka na ordinačné hodiny dostane priamu odpoveď z EDS a ponuku ďalšej pomoci', async () => {
@@ -198,7 +206,7 @@ test('po informácii môže volajúci rovno prejsť na ďalšiu požiadavku', as
   const callSid = 'CA-LENEROVA-INFORMATION-CONTINUE-00001';
   await incoming(callSid);
   await answer(callSid, 'Kedy ordinujete?');
-  const next = await answer(callSid, 'Potrebujem recept');
+  const next = await answer(callSid, 'Potrebujem zrušiť termín');
 
   assert.match(next.body, /meno a priezvisko pacienta/i);
   assert.doesNotMatch(next.body, /akú organizačnú informáciu potrebujete/i);
@@ -239,7 +247,7 @@ test('po desiatej informačnej odpovedi sa hovor ukončí bez ďalšej otázky',
 test('organizačná otázka bez potvrdenej odpovede nezahlcuje ambulanciu', async () => {
   const callSid = 'CA-LENEROVA-UNKNOWN-INFORMATION-00001';
   await incoming(callSid);
-  const detailPrompt = await answer(callSid, '7', true);
+  const detailPrompt = await answer(callSid, '5', true);
   assert.match(detailPrompt.body, /akú organizačnú informáciu potrebujete/i);
   const response = await answer(callSid, 'Kto vás zastupuje počas dovolenky?');
 
@@ -253,7 +261,7 @@ test('organizačná otázka bez potvrdenej odpovede nezahlcuje ambulanciu', asyn
 test('ani nedokončená informačná voľba sa cez call-status neodošle ambulancii', async () => {
   const callSid = 'CA-LENEROVA-ABANDONED-INFORMATION-0001';
   await incoming(callSid);
-  await answer(callSid, '7', true);
+  await answer(callSid, '5', true);
 
   await post('/voice/call-status', {
     CallSid: callSid,
@@ -314,7 +322,7 @@ test('chyba MailerSend nezahodí požiadavku uloženú v PriXi', async () => {
 test('nedokončená zvolená požiadavka sa uloží iba raz cez call-status', async () => {
   const callSid = 'CA-LENEROVA-ABANDONED-000000000001';
   await incoming(callSid);
-  await answer(callSid, '3', true);
+  await answer(callSid, '1', true);
   const status = {
     CallSid: callSid,
     From: '+421905111222',
