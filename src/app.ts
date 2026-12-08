@@ -17,7 +17,7 @@ import { malakovaVoiceBotRoutes } from './routes/malakova-voice-bot.controller';
 import { nimalaVoiceBotRoutes } from './routes/nimala-voice-bot.controller';
 import { stefancikVoiceBotRoutes } from './routes/stefancik-voice-bot.controller';
 import { lenerovaVoiceBotRoutes } from './routes/lenerova-voice-bot.controller';
-import { dentbodyAudioFileNames } from './config/dentbody-audio.config';
+import { dentbodyServedAudioFileNames } from './config/dentbody-audio.config';
 import { nimalaAudioFileNames } from './config/nimala-audio.config';
 import { zdrahalovaAudioFileNames } from './config/zdrahalova-audio.config';
 import { nimalaDynamicAudioService } from './services/nimala-dynamic-audio.service';
@@ -169,7 +169,7 @@ app.get('/media/booking-prompt-tone.wav', async (_request, reply) => reply
   .header('Cache-Control', 'public, max-age=31536000, immutable')
   .send(BOOKING_PROMPT_TONE_WAV));
 
-for (const audioFileName of dentbodyAudioFileNames) {
+for (const audioFileName of dentbodyServedAudioFileNames) {
   const audioFilePath = resolve(__dirname, 'assets/audio', audioFileName);
   app.get(`/media/${audioFileName}`, async (_request, reply) => {
     try {

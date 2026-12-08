@@ -7,7 +7,9 @@ import {
   DentbodyAudioKey,
   dentbodyAudioFiles,
   dentbodyAudioMediaPath,
+  dentbodyRecordingNoticeAudioFile,
 } from '../config/dentbody-audio.config';
+import { dentbodyCallRecordingService } from '../services/dentbody-call-recording.service';
 import {
   buildDentbodyResponse,
   DentbodySpokenResponse,
@@ -21,6 +23,7 @@ import { prixiService } from '../services/prixi.service';
 const VoiceResponse = twilio.twiml.VoiceResponse;
 const sayOptions: any = { language: 'sk-SK', voice: 'Google.sk-SK-Wavenet-B' };
 const MAX_ANSWERED_QUESTIONS = 10;
+const RECORDING_NOTICE = 'Tento hovor sa nahráva na účely kontroly kvality a zlepšovania služby PriXi.';
 
 const copy = {
   greeting: spoken('Dobrý deň, tu je röntgenové pracovisko na Fedinovej. Ako pomôžem?', 'greeting'),
@@ -74,6 +77,18 @@ function appendSpoken(
   }
 }
 
+function appendRecordingNotice(
+  twiml: Pick<InstanceType<typeof VoiceResponse>, 'say' | 'play'>,
+  request: FastifyRequest
+): void {
+  const filePath = resolve(__dirname, '../assets/audio', dentbodyRecordingNoticeAudioFile);
+  if (existsSync(filePath)) {
+    twiml.play(`${publicBaseUrl(request)}/media/${dentbodyRecordingNoticeAudioFile}`);
+    return;
+  }
+  twiml.say(sayOptions, RECORDING_NOTICE);
+}
+
 function answerFrom(request: FastifyRequest): string {
   const body = request.body as Record<string, string>;
   return (body.SpeechResult || body.Digits || '').trim();
@@ -90,10 +105,12 @@ function renderPrompt(
   reply: FastifyReply,
   session: DentbodySession,
   content: DentbodySpokenResponse,
-  allowBargeIn = false
+  allowBargeIn = false,
+  discloseRecording = false
 ): FastifyReply {
   dentbodySessionService.save(session);
   const twiml = new VoiceResponse();
+  if (discloseRecording) appendRecordingNotice(twiml, reply.request);
   const gatherOptions = {
     input: ['speech', 'dtmf'],
     action: '/voice/dentbody/answer',
@@ -137,7 +154,32 @@ export async function startDentbodyVoiceBot(
   try {
     const clinicId = await resolveClinicId();
     const session = dentbodySessionService.create(body.CallSid, body.From || '', clinicId);
-    return renderPrompt(reply, session, copy.greeting);
+    const recordingConfiguration = dentbodyCallRecordingService.configuration();
+
+    if (recordingConfiguration.requested && !recordingConfiguration.ready) {
+      fastify.log.error({
+        missingVariables: recordingConfiguration.missingVariables,
+      }, 'Dentbody recording was requested but is not configured');
+    }
+
+    if (recordingConfiguration.ready) {
+      void dentbodyCallRecordingService.start(body.CallSid)
+        .then(result => {
+          if (result.status === 'started') {
+            fastify.log.info({
+              callSid: body.CallSid,
+              recordingSid: result.recordingSid,
+              attempts: result.attempts,
+            }, 'Dentbody inbound call recording started');
+          }
+        })
+        .catch(error => {
+          // Recording is diagnostic only and must never interrupt patient calls.
+          fastify.log.error({ err: error, callSid: body.CallSid }, 'Dentbody call recording failed');
+        });
+    }
+
+    return renderPrompt(reply, session, copy.greeting, false, recordingConfiguration.ready);
   } catch (error) {
     fastify.log.error(error, 'Dentbody clinic routing validation failed');
     return renderEnd(reply, copy.technical);

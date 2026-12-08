@@ -7,8 +7,18 @@ process.env.TWILIO_AUTH_TOKEN = process.env.TWILIO_AUTH_TOKEN || 'test-auth-toke
 const app = require('../../src/app').default;
 const { prixiService } = require('../../src/services/prixi.service');
 const { dentbodyAudioFileNames } = require('../../src/config/dentbody-audio.config');
+const { dentbodyCallRecordingService } = require('../../src/services/dentbody-call-recording.service');
 
 const originalGetConfig = prixiService.getConfig.bind(prixiService);
+const originalRecordingConfiguration = dentbodyCallRecordingService.configuration;
+const originalRecordingStart = dentbodyCallRecordingService.start;
+const disabledRecordingConfiguration = () => ({
+  requested: false,
+  ready: false,
+  missingVariables: [],
+});
+
+dentbodyCallRecordingService.configuration = disabledRecordingConfiguration;
 
 function signature(url, params) {
   return twilio.getExpectedTwilioSignature(process.env.TWILIO_AUTH_TOKEN, url, params);
@@ -51,6 +61,8 @@ test.before(async () => {
 
 test.after(async () => {
   prixiService.getConfig = originalGetConfig;
+  dentbodyCallRecordingService.configuration = originalRecordingConfiguration;
+  dentbodyCallRecordingService.start = originalRecordingStart;
   await app.close();
 });
 
@@ -66,6 +78,37 @@ test('produkčný DID spustí prirodzený Dentbody informačný flow', async () 
   assert.match(response.body, /speechTimeout="1"/);
   assert.ok(response.body.indexOf('<Play') < response.body.indexOf('<Gather'));
   assert.doesNotMatch(response.body, /Kollára|Elissea|Vadkerti/);
+});
+
+test('dočasné nahrávanie oznámi pacientovi účel a spustí iba Dentbody recording', async () => {
+  const previousAccountSid = process.env.TWILIO_ACCOUNT_SID;
+  const startedCallSids = [];
+
+  process.env.TWILIO_ACCOUNT_SID = 'test-account-sid';
+  dentbodyCallRecordingService.configuration = () => ({
+    requested: true,
+    ready: true,
+    missingVariables: [],
+  });
+  dentbodyCallRecordingService.start = async callSid => {
+    startedCallSids.push(callSid);
+    return { status: 'started', recordingSid: 'RE-test', attempts: 1 };
+  };
+
+  try {
+    const response = await incoming('CA-DENTBODY-RECORDING-000000000001');
+
+    assert.equal(response.statusCode, 200);
+    assert.match(response.body, /<Say[^>]*>Tento hovor sa nahráva na účely kontroly kvality a zlepšovania služby PriXi\.<\/Say>/);
+    assert.match(response.body, /dentbody-01-greeting-v3\.wav/);
+    assert.ok(response.body.indexOf('<Say') < response.body.indexOf('dentbody-01-greeting-v3.wav'));
+    assert.deepEqual(startedCallSids, ['CA-DENTBODY-RECORDING-000000000001']);
+  } finally {
+    dentbodyCallRecordingService.configuration = disabledRecordingConfiguration;
+    dentbodyCallRecordingService.start = originalRecordingStart;
+    if (previousAccountSid === undefined) delete process.env.TWILIO_ACCOUNT_SID;
+    else process.env.TWILIO_ACCOUNT_SID = previousAccountSid;
+  }
 });
 
 test('všetkých 42 aktívnych Dentbody nahrávok je dostupných v Twilio WAV formáte', async () => {

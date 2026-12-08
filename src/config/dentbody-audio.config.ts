@@ -47,6 +47,15 @@ export type DentbodyAudioKey = keyof typeof dentbodyAudioFiles;
 
 export const dentbodyAudioFileNames = Object.values(dentbodyAudioFiles);
 
+// Optional production recording. Until it is added, the controller uses a
+// Slovak TTS disclosure so recording can never start without informing callers.
+export const dentbodyRecordingNoticeAudioFile = 'dentbody-00-recording-notice-v1.wav';
+
+export const dentbodyServedAudioFileNames = [
+  ...dentbodyAudioFileNames,
+  dentbodyRecordingNoticeAudioFile,
+];
+
 export function dentbodyAudioMediaPath(key: DentbodyAudioKey): string {
   return `/media/${dentbodyAudioFiles[key]}`;
 }

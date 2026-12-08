@@ -18,6 +18,11 @@ export type DentbodyIntent =
 
 export const dentbodyBotConfig = {
   id: 'dentbody-xray-petrzalka',
+  // Temporary diagnostic switch scoped only to Dentbody. Set this to false
+  // after the call-quality investigation; no global environment flag is used.
+  callRecording: {
+    enabled: true,
+  },
   clinic: {
     clinicId: '163',
     displayName: 'Dentbody X-ray',
