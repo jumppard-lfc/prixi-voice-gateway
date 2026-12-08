@@ -2,6 +2,8 @@ import twilio from 'twilio';
 import { dentbodyBotConfig } from '../config/dentbody.config';
 
 const DEFAULT_ATTEMPT_DELAYS_MS = [750, 1_250, 2_500] as const;
+const DENTBODY_TWILIO_REGION = 'ie1' as const;
+const DENTBODY_TWILIO_EDGE = 'dublin' as const;
 
 export type DentbodyCallRecordingConfiguration = {
   requested: boolean;
@@ -13,6 +15,8 @@ type RecordingStartParameters = {
   accountSid: string;
   authToken: string;
   callSid: string;
+  region: typeof DENTBODY_TWILIO_REGION;
+  edge: typeof DENTBODY_TWILIO_EDGE;
   options: {
     recordingTrack: 'inbound';
     recordingChannels: 'mono';
@@ -100,7 +104,12 @@ export class DentbodyCallRecordingService {
     const waitFor = this.dependencies.wait || wait;
     const attemptDelays = this.dependencies.attemptDelaysMs || DEFAULT_ATTEMPT_DELAYS_MS;
     const startRecording = this.dependencies.startRecording || (async parameters => {
-      const client = twilio(parameters.accountSid, parameters.authToken);
+      // Dentbody's phone number, calls and credentials live in Ireland (IE1).
+      // Without both values the SDK silently targets US1 and rejects the IE1 token.
+      const client = twilio(parameters.accountSid, parameters.authToken, {
+        region: parameters.region,
+        edge: parameters.edge,
+      });
       return client.calls(parameters.callSid).recordings.create(parameters.options);
     });
 
@@ -113,6 +122,8 @@ export class DentbodyCallRecordingService {
           accountSid,
           authToken,
           callSid,
+          region: DENTBODY_TWILIO_REGION,
+          edge: DENTBODY_TWILIO_EDGE,
           options: {
             // Store only what the patient says, not the bot prompts.
             recordingTrack: 'inbound',

@@ -64,6 +64,8 @@ test('starts an inbound-only mono recording after the initial delay', async () =
     accountSid: enabledEnvironment.TWILIO_ACCOUNT_SID,
     authToken: enabledEnvironment.TWILIO_AUTH_TOKEN,
     callSid: validCallSid,
+    region: 'ie1',
+    edge: 'dublin',
     options: {
       recordingTrack: 'inbound',
       recordingChannels: 'mono',
