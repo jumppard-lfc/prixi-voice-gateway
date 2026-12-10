@@ -60,6 +60,9 @@ const attachmentSubtypes = new Set<KutakovaRequestSubtype>([
   'preoperative_exam', 'sick_leave_new', 'sick_leave_extension', 'integrated_assessment', 'spa_treatment',
 ]);
 
+type KutakovaDirectRequestCategory = Extract<KutakovaRequestCategory, 'registration' | 'message'>;
+type KutakovaEdsRequestType = KutakovaDirectRequestCategory | KutakovaRequestSubtype;
+
 const copy = {
   sk: {
     languagePrompt: 'Dobrý deň. Pre slovenčinu povedzte slovensky alebo stlačte jednotku.',
@@ -194,13 +197,21 @@ function renderPrompt(reply: FastifyReply, session: KutakovaSession, prefix = ''
 function patientNames(fullName: string): { firstName: string; lastName: string } { const parts = fullName.trim().split(/\s+/); return { firstName: parts.shift() || '', lastName: parts.join(' ') }; }
 function birthDateForEds(value: string): string { const parsed = DateTime.fromFormat(value, 'dd.MM.yyyy', { zone: kutakovaBotConfig.clinic.timezone }); return parsed.isValid ? parsed.toFormat('yyyy-MM-dd') : value; }
 
-function buildRequestEvent(session: KutakovaSession): EdsPatientRequestEvent<'opening_hours'> {
+function requestTypeForEds(session: KutakovaSession): KutakovaEdsRequestType {
+  if (session.requestSubtype) return session.requestSubtype;
+  if (session.requestCategory === 'registration' || session.requestCategory === 'message') {
+    return session.requestCategory;
+  }
+  throw new Error(`Missing MUDr. Kutakova request subtype for category ${String(session.requestCategory)}`);
+}
+
+function buildRequestEvent(session: KutakovaSession): EdsPatientRequestEvent<KutakovaEdsRequestType> {
   const names = patientNames(session.patientName || ''); const label = session.requestLabel || categoryLabels[session.requestCategory!].sk;
   return {
     event: 'patient_request.created', version: 1, clinicId: kutakovaBotConfig.clinic.clinicId, callSid: session.callSid, occurredAt: new Date().toISOString(),
     call: { phone: session.phone, durationSeconds: Math.max(0, Math.floor((Date.now() - Date.parse(session.startedAt)) / 1000)) },
     patient: { existingPatient: session.requestCategory !== 'registration', firstName: names.firstName, lastName: names.lastName, birthDate: birthDateForEds(session.dateOfBirth || '') },
-    request: { type: 'opening_hours', detail: [
+    request: { type: requestTypeForEds(session), detail: [
       `Typ požiadavky: ${label}.`, `Jazyk hovoru: ${languageOf(session).toUpperCase()}.`,
       ...session.detailQuestions.map(question => `${question.sk}: ${session.detailAnswers[question.key] || 'neuvedené'}`),
       `Poisťovňa: ${session.healthInsurer || ''}.`, `Bydlisko: ${session.municipality || ''}.`,
@@ -213,10 +224,8 @@ async function completeRequest(fastify: FastifyInstance, reply: FastifyReply, se
   const language = languageOf(session);
   try {
     const event = buildRequestEvent(session);
-    // The deployed EDS endpoint already accepts `opening_hours` and renders it
-    // as the generic "Telefonická požiadavka". The shared Neurocentrum client
-    // intentionally keeps its narrower public type, so this Kutakova-only
-    // mapping does not change Neurocentrum or the EDS project.
+    // Kutakova has a richer request taxonomy than the shared Neurocentrum
+    // client type. EDS validates and labels these clinic-specific values.
     const result = await neurocentrumEdsService.sendPatientRequest(event as unknown as EdsPatientRequestEvent);
     fastify.log.info({ callSid: session.callSid, requestLabel: session.requestLabel, result }, 'MUDr. Kutakova production request stored in EDS');
     return simpleEnd(reply, language, copy[language].completion);

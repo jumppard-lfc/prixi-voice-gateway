@@ -103,7 +103,7 @@ test.after(async () => {
   await app.close();
 });
 
-test('registracia noveho pacienta sa ulozi ako vseobecna Telefonicka poziadavka s presnym typom v detaile', async () => {
+test('registracia noveho pacienta sa ulozi pod presnym typom', async () => {
   const callSid = 'CA-KUTAKOVA-REGISTRATION-000000000001';
   const start = await incoming(callSid);
   assert.equal(start.statusCode, 200);
@@ -127,13 +127,13 @@ test('registracia noveho pacienta sa ulozi ako vseobecna Telefonicka poziadavka 
   assert.equal(sentEvents[0].clinicId, '158');
   assert.equal(sentEvents[0].patient.existingPatient, false);
   assert.equal(sentEvents[0].patient.birthDate, '1985-04-12');
-  assert.equal(sentEvents[0].request.type, 'opening_hours');
+  assert.equal(sentEvents[0].request.type, 'registration');
   assert.match(sentEvents[0].request.detail, /^Typ požiadavky: Registrácia nového pacienta\./);
   assert.match(sentEvents[0].request.detail, /Jazyk hovoru: SK\./);
   assert.match(sentEvents[0].request.detail, /Poisťovňa: Dôvera\./);
 });
 
-test('recept sa ulozi ako vseobecna Telefonicka poziadavka a zachova podtyp v detaile', async () => {
+test('recept sa ulozi pod presnym podtypom a zachova ho v detaile', async () => {
   const callSid = 'CA-KUTAKOVA-PRESCRIPTION-0000000000001';
   await incoming(callSid);
   await answer(callSid, 'slovensky');
@@ -148,13 +148,13 @@ test('recept sa ulozi ako vseobecna Telefonicka poziadavka a zachova podtyp v de
   await answer(callSid, 'áno');
 
   assert.equal(sentEvents.length, 1);
-  assert.equal(sentEvents[0].request.type, 'opening_hours');
+  assert.equal(sentEvents[0].request.type, 'long_term_medication');
   assert.match(sentEvents[0].request.detail, /^Typ požiadavky: Recept na dlhodobo užívaný liek\./);
   assert.match(sentEvents[0].request.detail, /Ktorý liek potrebujete predpísať\?: Concor/);
   assert.equal(sentEvents[0].patient.existingPatient, true);
 });
 
-test('akutna poziadavka sa mimo ordinacnych hodin normalne zaznamena ako vseobecny typ', async () => {
+test('akutna poziadavka sa mimo ordinacnych hodin normalne zaznamena pod presnym typom', async () => {
   runtimeConfig.availability = { status: 'outside_hours', message: 'Konfigurovaná hláška mimo ordinačných hodín.' };
   const callSid = 'CA-KUTAKOVA-AFTER-HOURS-000000000001';
   await incoming(callSid);
@@ -170,7 +170,7 @@ test('akutna poziadavka sa mimo ordinacnych hodin normalne zaznamena ako vseobec
   await answer(callSid, 'áno');
 
   assert.equal(sentEvents.length, 1);
-  assert.equal(sentEvents[0].request.type, 'opening_hours');
+  assert.equal(sentEvents[0].request.type, 'acute_exam');
   assert.match(sentEvents[0].request.detail, /^Typ požiadavky: Akútne vyšetrenie\./);
   assert.match(sentEvents[0].request.detail, /Dva dni ma bolí hrdlo/);
 });
