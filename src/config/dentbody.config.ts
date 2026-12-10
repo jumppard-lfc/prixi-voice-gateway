@@ -16,12 +16,29 @@ export type DentbodyIntent =
   | 'pricing'
   | 'medical_advice';
 
+export type DentbodyHandoffWeekday = 1 | 2 | 3 | 4 | 5;
+
 export const dentbodyBotConfig = {
   id: 'dentbody-xray-petrzalka',
   // Temporary diagnostic switch scoped only to Dentbody. Set this to false
   // after the call-quality investigation; no global environment flag is used.
   callRecording: {
     enabled: true,
+  },
+  handoff: {
+    enabled: true,
+    destination: '+421910131513',
+    ringTimeoutSeconds: 18,
+    screeningTimeoutSeconds: 6,
+    timezone: 'Europe/Bratislava',
+    // End times are exclusive: at 15:00 (Friday 13:00) handoff is closed.
+    businessHours: {
+      1: { from: '07:30', to: '15:00' },
+      2: { from: '07:30', to: '15:00' },
+      3: { from: '07:30', to: '15:00' },
+      4: { from: '07:30', to: '15:00' },
+      5: { from: '07:30', to: '13:00' },
+    },
   },
   clinic: {
     clinicId: '163',

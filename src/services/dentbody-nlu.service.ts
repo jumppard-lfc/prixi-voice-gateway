@@ -68,6 +68,23 @@ export function isDentbodyContinue(value: string): boolean {
   return /^(ano|hej|prosim)(\s|$)/.test(text) && text.split(' ').length <= 2;
 }
 
+export function isDentbodyHumanRequest(value: string): boolean {
+  const text = normalizeDentbodySpeech(value);
+  if (/^(6|sest|sestka)$/.test(text)) return true;
+
+  if (/(nechcem|netreba).*(spoj|prepoj|prepni|clovek|pracovnik|operator|recepci|sestr|personal)/.test(text)) {
+    return false;
+  }
+
+  // The text is already normalized to lowercase ASCII. Matching word stems is
+  // intentionally more tolerant here because speech recognition commonly
+  // returns different Slovak inflections (for example "spojte" or "človekom").
+  const mentionsPerson = /(clovek|pracovnik|operator|recepci|sestr|personal|niek|ziv(?:u|ou)? osob)/.test(text);
+  const requestsContact = /(spoj|prepoj|prepni|hovor|rozprava|kontakt|chcem|potrebujem|dajte|moz)/.test(text);
+  const requestsClinicTransfer = /(spoj|prepoj|prepni).*(ambulanci|pracovisk)/.test(text);
+  return (mentionsPerson && requestsContact) || requestsClinicTransfer;
+}
+
 export function parseDentbodyIntents(value: string): DentbodyIntent[] {
   const text = normalizeDentbodySpeech(value);
   const intents: DentbodyIntent[] = [];

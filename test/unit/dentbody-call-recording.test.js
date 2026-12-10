@@ -113,3 +113,24 @@ test('does not retry a permanent Twilio authentication failure', async () => {
   await assert.rejects(() => service.start(validCallSid), /unauthorized/);
   assert.equal(attempts, 1);
 });
+
+test('stops the IE1 recording before a human handoff', async () => {
+  const stops = [];
+  const service = new DentbodyCallRecordingService({
+    enabled: true,
+    env: enabledEnvironment,
+    stopRecording: async parameters => stops.push(parameters),
+  });
+  const recordingSid = 'RE0123456789abcdef0123456789abcdef';
+
+  await service.stop(validCallSid, recordingSid);
+
+  assert.deepEqual(stops, [{
+    accountSid: enabledEnvironment.TWILIO_ACCOUNT_SID,
+    authToken: enabledEnvironment.TWILIO_AUTH_TOKEN,
+    callSid: validCallSid,
+    recordingSid,
+    region: 'ie1',
+    edge: 'dublin',
+  }]);
+});

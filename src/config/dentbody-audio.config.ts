@@ -47,13 +47,27 @@ export type DentbodyAudioKey = keyof typeof dentbodyAudioFiles;
 
 export const dentbodyAudioFileNames = Object.values(dentbodyAudioFiles);
 
-// Optional production recording. Until it is added, the controller uses a
-// Slovak TTS disclosure so recording can never start without informing callers.
-export const dentbodyRecordingNoticeAudioFile = 'dentbody-00-recording-notice-v1.wav';
+// Optional production prompts. The controller falls back to Slovak TTS until
+// the corresponding ElevenLabs WAV is added to src/assets/audio.
+export const dentbodyOptionalAudioFiles = {
+  recordingNotice: 'dentbody-00-recording-notice-v1.wav',
+  handoffMenuOption: 'dentbody-45-handoff-menu-option-v1.wav',
+  handoffStart: 'dentbody-46-handoff-start-v1.wav',
+  handoffClosed: 'dentbody-47-handoff-closed-v1.wav',
+  handoffNotAnswered: 'dentbody-48-handoff-not-answered-v1.wav',
+  handoffAlreadyAttempted: 'dentbody-49-handoff-already-attempted-v1.wav',
+  handoffUnavailable: 'dentbody-50-handoff-unavailable-v1.wav',
+  handoffScreen: 'dentbody-51-handoff-screen-v1.wav',
+  handoffAccepted: 'dentbody-52-handoff-accepted-v1.wav',
+} as const;
+
+export type DentbodyOptionalAudioKey = keyof typeof dentbodyOptionalAudioFiles;
+
+export const dentbodyRecordingNoticeAudioFile = dentbodyOptionalAudioFiles.recordingNotice;
 
 export const dentbodyServedAudioFileNames = [
   ...dentbodyAudioFileNames,
-  dentbodyRecordingNoticeAudioFile,
+  ...Object.values(dentbodyOptionalAudioFiles),
 ];
 
 export function dentbodyAudioMediaPath(key: DentbodyAudioKey): string {

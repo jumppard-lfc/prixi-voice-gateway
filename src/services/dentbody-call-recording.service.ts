@@ -28,11 +28,21 @@ type RecordingStartResult = {
   sid?: string;
 };
 
+type RecordingStopParameters = {
+  accountSid: string;
+  authToken: string;
+  callSid: string;
+  recordingSid: string;
+  region: typeof DENTBODY_TWILIO_REGION;
+  edge: typeof DENTBODY_TWILIO_EDGE;
+};
+
 type DentbodyCallRecordingDependencies = {
   enabled?: boolean;
   env?: NodeJS.ProcessEnv;
   wait?: (milliseconds: number) => Promise<void>;
   startRecording?: (parameters: RecordingStartParameters) => Promise<RecordingStartResult>;
+  stopRecording?: (parameters: RecordingStopParameters) => Promise<unknown>;
   attemptDelaysMs?: readonly number[];
 };
 
@@ -143,6 +153,34 @@ export class DentbodyCallRecordingService {
     }
 
     throw lastError || new Error('Cannot start Dentbody call recording');
+  }
+
+  async stop(callSid: string, recordingSid: string): Promise<void> {
+    const configuration = this.configuration();
+    if (!configuration.ready) {
+      throw new Error('Cannot stop Dentbody recording: Twilio recording is not configured');
+    }
+    if (!/^CA[0-9a-f]{32}$/i.test(callSid) || !/^RE[0-9a-f]{32}$/i.test(recordingSid)) {
+      throw new Error('Cannot stop Dentbody recording: invalid Twilio SID');
+    }
+
+    const env = this.dependencies.env || process.env;
+    const parameters: RecordingStopParameters = {
+      accountSid: env.TWILIO_ACCOUNT_SID!.trim(),
+      authToken: env.TWILIO_AUTH_TOKEN!.trim(),
+      callSid,
+      recordingSid,
+      region: DENTBODY_TWILIO_REGION,
+      edge: DENTBODY_TWILIO_EDGE,
+    };
+    const stopRecording = this.dependencies.stopRecording || (async values => {
+      const client = twilio(values.accountSid, values.authToken, {
+        region: values.region,
+        edge: values.edge,
+      });
+      return client.calls(values.callSid).recordings(values.recordingSid).update({ status: 'stopped' });
+    });
+    await stopRecording(parameters);
   }
 }
 

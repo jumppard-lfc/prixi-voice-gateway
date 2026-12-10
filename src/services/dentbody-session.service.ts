@@ -5,6 +5,10 @@ export interface DentbodySession {
   answeredQuestions: number;
   failedAttempts: number;
   awaitingFollowUp: boolean;
+  handoffAttempted: boolean;
+  handoffAccepted: boolean;
+  recordingStatus?: 'starting' | 'active' | 'stopped' | 'failed' | 'disabled';
+  recordingSid?: string;
   startedAt: string;
   expiresAt: number;
 }
@@ -22,6 +26,8 @@ export class DentbodySessionService {
       answeredQuestions: 0,
       failedAttempts: 0,
       awaitingFollowUp: false,
+      handoffAttempted: false,
+      handoffAccepted: false,
       startedAt: new Date().toISOString(),
       expiresAt: Date.now() + SESSION_TTL_MS,
     };

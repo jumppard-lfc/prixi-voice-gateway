@@ -8,10 +8,14 @@ const app = require('../../src/app').default;
 const { prixiService } = require('../../src/services/prixi.service');
 const { dentbodyAudioFileNames } = require('../../src/config/dentbody-audio.config');
 const { dentbodyCallRecordingService } = require('../../src/services/dentbody-call-recording.service');
+const { dentbodyHandoffAvailabilityService } = require('../../src/services/dentbody-handoff.service');
+const { dentbodySessionService } = require('../../src/services/dentbody-session.service');
 
 const originalGetConfig = prixiService.getConfig.bind(prixiService);
 const originalRecordingConfiguration = dentbodyCallRecordingService.configuration;
 const originalRecordingStart = dentbodyCallRecordingService.start;
+const originalRecordingStop = dentbodyCallRecordingService.stop;
+const originalHandoffAvailability = dentbodyHandoffAvailabilityService.isAvailable;
 const disabledRecordingConfiguration = () => ({
   requested: false,
   ready: false,
@@ -19,6 +23,7 @@ const disabledRecordingConfiguration = () => ({
 });
 
 dentbodyCallRecordingService.configuration = disabledRecordingConfiguration;
+dentbodyHandoffAvailabilityService.isAvailable = () => false;
 
 function signature(url, params) {
   return twilio.getExpectedTwilioSignature(process.env.TWILIO_AUTH_TOKEN, url, params);
@@ -63,6 +68,8 @@ test.after(async () => {
   prixiService.getConfig = originalGetConfig;
   dentbodyCallRecordingService.configuration = originalRecordingConfiguration;
   dentbodyCallRecordingService.start = originalRecordingStart;
+  dentbodyCallRecordingService.stop = originalRecordingStop;
+  dentbodyHandoffAvailabilityService.isAvailable = originalHandoffAvailability;
   await app.close();
 });
 
@@ -191,6 +198,124 @@ test('nepochopená otázka ponúkne krátky číselný fallback', async () => {
   assert.match(response.body, /dentbody-04-retry-v2\.wav/);
   assert.match(response.body, /<Gather[^>]*bargeIn="true"[^>]*>[\s\S]*dentbody-04-retry-v2\.wav[\s\S]*<\/Gather>/);
   assert.ok(response.body.indexOf('<Gather') < response.body.indexOf('dentbody-04-retry-v2.wav'));
+});
+
+test('počas dostupnosti fallback menu ponúkne spojenie s pracovníkom ako voľbu šesť', async () => {
+  dentbodyHandoffAvailabilityService.isAvailable = () => true;
+  try {
+    const callSid = 'CA-DENTBODY-HANDOFF-MENU-00000001';
+    await incoming(callSid);
+    const response = await answer(callSid, 'modrá obloha');
+
+    assert.match(response.body, /dentbody-04-retry-v2\.wav/);
+    assert.match(response.body, /Pre spojenie s pracovníkom stlačte šestku\./);
+    assert.match(response.body, /<Gather[^>]*bargeIn="true"[^>]*>[\s\S]*stlačte šestku[\s\S]*<\/Gather>/);
+  } finally {
+    dentbodyHandoffAvailabilityService.isAvailable = () => false;
+  }
+});
+
+test('voľba šesť prepojí hovor cez potvrdenie pracovníka jednotkou', async () => {
+  dentbodyHandoffAvailabilityService.isAvailable = () => true;
+  const callSid = 'CA-DENTBODY-HANDOFF-OPEN-000000001';
+  try {
+    await incoming(callSid);
+    const transfer = await answer(callSid, '6', true);
+
+    assert.match(transfer.body, /Rozumiem\. Prepojím vás na pracovníka\./);
+    assert.match(transfer.body, /<Dial[^>]*action="\/voice\/dentbody\/handoff-complete"/);
+    assert.match(transfer.body, /answerOnBridge="true"/);
+    assert.match(transfer.body, /callerId="\+420910923269"/);
+    assert.match(transfer.body, /timeout="18"/);
+    assert.match(transfer.body, /<Number[^>]*handoff-screen\?parentCallSid=CA-DENTBODY-HANDOFF-OPEN-000000001[^>]*>\+421910131513<\/Number>/);
+
+    const screen = await post(`/voice/dentbody/handoff-screen?parentCallSid=${callSid}`, {
+      CallSid: 'CA-DENTBODY-HANDOFF-CHILD-0000001',
+    });
+    assert.match(screen.body, /Prichádzajúci hovor z Dentbody voice bota/);
+    assert.match(screen.body, /<Gather[^>]*input="dtmf"[^>]*numDigits="1"[^>]*timeout="6"/);
+    assert.match(screen.body, /<Hangup/);
+
+    const accepted = await post(`/voice/dentbody/handoff-accept?parentCallSid=${callSid}`, {
+      CallSid: 'CA-DENTBODY-HANDOFF-CHILD-0000001',
+      Digits: '1',
+    });
+    assert.match(accepted.body, /Spájam vás s volajúcim\./);
+    assert.doesNotMatch(accepted.body, /<Hangup/);
+
+    const completed = await post('/voice/dentbody/handoff-complete', {
+      CallSid: callSid,
+      DialCallStatus: 'completed',
+    });
+    assert.match(completed.body, /dentbody-06-closing-v1\.wav/);
+    assert.match(completed.body, /<Hangup/);
+  } finally {
+    dentbodyHandoffAvailabilityService.isAvailable = () => false;
+  }
+});
+
+test('pred prepojením zastaví aktívne diagnostické nahrávanie', async () => {
+  dentbodyHandoffAvailabilityService.isAvailable = () => true;
+  const stopped = [];
+  dentbodyCallRecordingService.stop = async (callSid, recordingSid) => {
+    stopped.push({ callSid, recordingSid });
+  };
+  const callSid = 'CA-DENTBODY-HANDOFF-RECORDING-0001';
+  try {
+    await incoming(callSid);
+    const session = dentbodySessionService.get(callSid);
+    session.recordingStatus = 'active';
+    session.recordingSid = 'RE0123456789abcdef0123456789abcdef';
+    dentbodySessionService.save(session);
+
+    const response = await answer(callSid, 'Spojte ma prosím s človekom');
+
+    assert.match(response.body, /<Dial/);
+    assert.deepEqual(stopped, [{
+      callSid,
+      recordingSid: 'RE0123456789abcdef0123456789abcdef',
+    }]);
+    assert.equal(dentbodySessionService.get(callSid).recordingStatus, 'stopped');
+  } finally {
+    dentbodyCallRecordingService.stop = originalRecordingStop;
+    dentbodyHandoffAvailabilityService.isAvailable = () => false;
+  }
+});
+
+test('neúspešný transfer vráti pacienta k botovi a druhý pokus už nerozvolá mobil', async () => {
+  dentbodyHandoffAvailabilityService.isAvailable = () => true;
+  const callSid = 'CA-DENTBODY-HANDOFF-NOANSWER-0001';
+  try {
+    await incoming(callSid);
+    const transfer = await answer(callSid, 'Chcem hovoriť s pracovníkom');
+    assert.match(transfer.body, /<Dial/);
+
+    const noAnswer = await post('/voice/dentbody/handoff-complete', {
+      CallSid: callSid,
+      DialCallStatus: 'no-answer',
+    });
+    assert.match(noAnswer.body, /Pracovník momentálne nemôže prijať hovor/);
+    assert.match(noAnswer.body, /<Gather/);
+    assert.doesNotMatch(noAnswer.body, /<Dial/);
+
+    const repeated = await answer(callSid, 'Prepojte ma znovu na človeka');
+    assert.match(repeated.body, /už v tomto hovore nepodarilo zastihnúť/);
+    assert.match(repeated.body, /<Gather/);
+    assert.doesNotMatch(repeated.body, /<Dial/);
+  } finally {
+    dentbodyHandoffAvailabilityService.isAvailable = () => false;
+  }
+});
+
+test('mimo dostupnosti požiadavku na človeka vysvetlí a pokračuje s botom', async () => {
+  const callSid = 'CA-DENTBODY-HANDOFF-CLOSED-0000001';
+  await incoming(callSid);
+  const response = await answer(callSid, 'Prepojte ma na recepciu');
+
+  assert.match(response.body, /Telefonické spojenie s pracovníkom je dostupné/);
+  assert.match(response.body, /v piatok od siedmej tridsať do trinástej/);
+  assert.match(response.body, /<Gather/);
+  assert.doesNotMatch(response.body, /<Dial/);
 });
 
 test('číselná voľba päť prehrá novú informáciu o platbe a cenníku', async () => {

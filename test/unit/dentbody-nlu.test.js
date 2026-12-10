@@ -7,6 +7,7 @@ const {
   dentbodyOfficeHoursAnswer,
   dentbodyOfficeHoursResponse,
   isDentbodyFinish,
+  isDentbodyHumanRequest,
   parseDentbodyIntents,
   shouldEndDentbodyConversation,
 } = require('../../src/services/dentbody-nlu.service');
@@ -114,6 +115,26 @@ test('voľba päť a otázky na úhradu použijú spoločnú informáciu o platb
   assert.deepEqual(buildDentbodyResponse(['pricing'], 'Kde nájdem cenník?').audioKeys, ['paymentPricing']);
   assert.match(buildDentbodyAnswer(['payment'], '5'), /nezmluvné röntgenové ambulancie/);
   assert.match(buildDentbodyAnswer(['pricing'], 'Kde nájdem cenník?'), /webovej stránke alebo v čakárni/);
+});
+
+test('rozpozná explicitnú žiadosť o spojenie s pracovníkom bez falošných zhôd', () => {
+  const requests = [
+    '6',
+    'šestka',
+    'Spojte ma prosím s človekom',
+    'Chcem hovoriť s pracovníkom',
+    'Môžete ma prepojiť na recepciu?',
+    'Potrebujem hovoriť so sestrou',
+    'Prepnite ma prosím na ambulanciu',
+    'Môžem hovoriť s niekým?',
+    'Dajte mi prosím živú osobu',
+  ];
+  for (const request of requests) assert.equal(isDentbodyHumanRequest(request), true, request);
+
+  assert.equal(isDentbodyHumanRequest('Kde sa nachádza ambulancia?'), false);
+  assert.equal(isDentbodyHumanRequest('Potrebujem výmenný lístok'), false);
+  assert.equal(isDentbodyHumanRequest('Môžem platiť kartou?'), false);
+  assert.equal(isDentbodyHumanRequest('Nechcem sa spojiť s pracovníkom'), false);
 });
 
 test('pokrýva všetky schválené Dentbody informačné témy', () => {

@@ -7,13 +7,17 @@ import {
   DentbodyAudioKey,
   dentbodyAudioFiles,
   dentbodyAudioMediaPath,
+  DentbodyOptionalAudioKey,
+  dentbodyOptionalAudioFiles,
   dentbodyRecordingNoticeAudioFile,
 } from '../config/dentbody-audio.config';
 import { dentbodyCallRecordingService } from '../services/dentbody-call-recording.service';
+import { dentbodyHandoffAvailabilityService } from '../services/dentbody-handoff.service';
 import {
   buildDentbodyResponse,
   DentbodySpokenResponse,
   isDentbodyContinue,
+  isDentbodyHumanRequest,
   parseDentbodyIntents,
   shouldEndDentbodyConversation,
 } from '../services/dentbody-nlu.service';
@@ -25,6 +29,10 @@ const sayOptions: any = { language: 'sk-SK', voice: 'Google.sk-SK-Wavenet-B' };
 const MAX_ANSWERED_QUESTIONS = 10;
 const RECORDING_NOTICE = 'Tento hovor sa nahráva na účely kontroly kvality a zlepšovania služby PriXi.';
 
+type DentbodyPrompt = DentbodySpokenResponse & {
+  optionalAudioKey?: DentbodyOptionalAudioKey;
+};
+
 const copy = {
   greeting: spoken('Dobrý deň, tu je röntgenové pracovisko na Fedinovej. Ako pomôžem?', 'greeting'),
   followUp: spoken('Môžem vám pomôcť ešte s niečím?', 'followUp'),
@@ -34,13 +42,25 @@ const copy = {
   closing: spoken('Ďakujem za zavolanie. Prajem vám príjemný zvyšok dňa. Dovidenia.', 'closing'),
   expired: spoken('Hovor sa nepodarilo dokončiť. Zavolajte prosím znova. Dovidenia.', 'expired'),
   technical: spoken('Momentálne máme technické problémy. Skúste prosím zavolať neskôr. Dovidenia.', 'technical'),
+  handoffMenuOption: optionalSpoken('Pre spojenie s pracovníkom stlačte šestku.', 'handoffMenuOption'),
+  handoffStart: optionalSpoken('Rozumiem. Prepojím vás na pracovníka. Prosím, zostaňte na linke.', 'handoffStart'),
+  handoffClosed: optionalSpoken('Telefonické spojenie s pracovníkom je dostupné od pondelka do štvrtka od siedmej tridsať do pätnástej a v piatok od siedmej tridsať do trinástej. S bežnými informáciami vám pomôžem aj teraz. Ako pomôžem?', 'handoffClosed'),
+  handoffNotAnswered: optionalSpoken('Pracovník momentálne nemôže prijať hovor. Skúste mi povedať, s čím potrebujete pomôcť.', 'handoffNotAnswered'),
+  handoffAlreadyAttempted: optionalSpoken('Pracovníka sa už v tomto hovore nepodarilo zastihnúť. Môžem vám pomôcť s bežnými informáciami. Ako pomôžem?', 'handoffAlreadyAttempted'),
+  handoffUnavailable: optionalSpoken('Momentálne vás neviem bezpečne prepojiť. Môžem vám pomôcť s bežnými informáciami. Ako pomôžem?', 'handoffUnavailable'),
+  handoffScreen: optionalSpoken('Prichádzajúci hovor z Dentbody voice bota. Pre prijatie hovoru stlačte jednotku.', 'handoffScreen'),
+  handoffAccepted: optionalSpoken('Spájam vás s volajúcim.', 'handoffAccepted'),
 };
 
-function spoken(text: string, ...audioKeys: DentbodyAudioKey[]): DentbodySpokenResponse {
+function spoken(text: string, ...audioKeys: DentbodyAudioKey[]): DentbodyPrompt {
   return { text, audioKeys };
 }
 
-function combineSpoken(...parts: DentbodySpokenResponse[]): DentbodySpokenResponse {
+function optionalSpoken(text: string, optionalAudioKey: DentbodyOptionalAudioKey): DentbodyPrompt {
+  return { text, audioKeys: [], optionalAudioKey };
+}
+
+function combineSpoken(...parts: DentbodySpokenResponse[]): DentbodyPrompt {
   return {
     text: parts.map(part => part.text).join(' '),
     audioKeys: parts.flatMap(part => part.audioKeys),
@@ -64,8 +84,19 @@ function hasAudioFiles(audioKeys: DentbodyAudioKey[]): boolean {
 function appendSpoken(
   twiml: Pick<InstanceType<typeof VoiceResponse>, 'say' | 'play'>,
   request: FastifyRequest,
-  content: DentbodySpokenResponse
+  content: DentbodyPrompt
 ): void {
+  if (content.optionalAudioKey) {
+    const audioFileName = dentbodyOptionalAudioFiles[content.optionalAudioKey];
+    const audioFilePath = resolve(__dirname, '../assets/audio', audioFileName);
+    if (existsSync(audioFilePath)) {
+      twiml.play(`${publicBaseUrl(request)}/media/${audioFileName}`);
+    } else {
+      twiml.say(sayOptions, content.text);
+    }
+    return;
+  }
+
   if (!hasAudioFiles(content.audioKeys)) {
     twiml.say(sayOptions, content.text);
     return;
@@ -104,9 +135,10 @@ function renderEnd(reply: FastifyReply, content: DentbodySpokenResponse): Fastif
 function renderPrompt(
   reply: FastifyReply,
   session: DentbodySession,
-  content: DentbodySpokenResponse,
+  content: DentbodyPrompt,
   allowBargeIn = false,
-  discloseRecording = false
+  discloseRecording = false,
+  showHandoffMenuOption = false
 ): FastifyReply {
   dentbodySessionService.save(session);
   const twiml = new VoiceResponse();
@@ -121,7 +153,7 @@ function renderPrompt(
     speechTimeout: 1,
     language: 'sk-SK',
     numDigits: 1,
-    hints: 'ordinačné hodiny, otvorené, objednať sa, žiadanka, výmenný lístok, platba kartou, platba v hotovosti, priama platba, nezmluvná ambulancia, zdravotná poisťovňa, adresa, kde sa nachádza ambulancia, kde vás nájdem, na ktorom poschodí, kam mám ísť, Fedinova, Petržalka, snímka, výsledok, popis, cenník, deti, imobilný pacient',
+    hints: 'ordinačné hodiny, otvorené, objednať sa, žiadanka, výmenný lístok, platba kartou, platba v hotovosti, priama platba, nezmluvná ambulancia, zdravotná poisťovňa, adresa, kde sa nachádza ambulancia, kde vás nájdem, na ktorom poschodí, kam mám ísť, Fedinova, Petržalka, snímka, výsledok, popis, cenník, deti, imobilný pacient, spojiť s človekom, prepojiť na pracovníka, recepcia, sestra',
   } as any;
 
   if (allowBargeIn) {
@@ -129,11 +161,92 @@ function renderPrompt(
     // digit. Other prompts remain protected from ambient radio and voices.
     const gather = twiml.gather({ ...gatherOptions, bargeIn: true });
     appendSpoken(gather, reply.request, content);
+    if (showHandoffMenuOption) appendSpoken(gather, reply.request, copy.handoffMenuOption);
   } else {
     appendSpoken(twiml, reply.request, content);
     twiml.gather(gatherOptions);
   }
   twiml.redirect('/voice/dentbody/prompt');
+  return reply.type('text/xml').send(twiml.toString());
+}
+
+function renderRetryPrompt(reply: FastifyReply, session: DentbodySession): FastifyReply {
+  const showHandoffMenuOption = !session.handoffAttempted
+    && dentbodyHandoffAvailabilityService.isAvailable();
+  return renderPrompt(reply, session, copy.retry, true, false, showHandoffMenuOption);
+}
+
+function handoffDestination(): string | undefined {
+  const destination = dentbodyBotConfig.handoff.destination.trim();
+  if (!/^\+\d{8,15}$/.test(destination)) return undefined;
+  const forbidden = new Set<string>([
+    dentbodyBotConfig.clinic.inboundTwilioNumber,
+    dentbodyBotConfig.clinic.publicPhoneNumber,
+  ]);
+  return forbidden.has(destination) ? undefined : destination;
+}
+
+async function stopRecordingBeforeHandoff(
+  fastify: FastifyInstance,
+  session: DentbodySession
+): Promise<boolean> {
+  if (session.recordingStatus === 'starting') {
+    fastify.log.warn({ callSid: session.callSid }, 'Dentbody handoff blocked while recording is still starting');
+    return false;
+  }
+  if (session.recordingStatus !== 'active') return true;
+  if (!session.recordingSid) {
+    fastify.log.error({ callSid: session.callSid }, 'Dentbody handoff blocked: active recording has no SID');
+    return false;
+  }
+
+  try {
+    await dentbodyCallRecordingService.stop(session.callSid, session.recordingSid);
+    session.recordingStatus = 'stopped';
+    dentbodySessionService.save(session);
+    fastify.log.info({
+      callSid: session.callSid,
+      recordingSid: session.recordingSid,
+    }, 'Dentbody recording stopped before human handoff');
+    return true;
+  } catch (error) {
+    fastify.log.error({ err: error, callSid: session.callSid }, 'Dentbody handoff blocked because recording could not be stopped');
+    return false;
+  }
+}
+
+async function handoffToHuman(
+  fastify: FastifyInstance,
+  reply: FastifyReply,
+  session: DentbodySession
+): Promise<FastifyReply> {
+  if (session.handoffAttempted) {
+    return renderPrompt(reply, session, copy.handoffAlreadyAttempted);
+  }
+  if (!dentbodyHandoffAvailabilityService.isAvailable()) {
+    return renderPrompt(reply, session, copy.handoffClosed);
+  }
+
+  const destination = handoffDestination();
+  session.handoffAttempted = true;
+  session.awaitingFollowUp = false;
+  session.failedAttempts = 0;
+  dentbodySessionService.save(session);
+  if (!destination || !(await stopRecordingBeforeHandoff(fastify, session))) {
+    return renderPrompt(reply, session, copy.handoffUnavailable);
+  }
+
+  const twiml = new VoiceResponse();
+  appendSpoken(twiml, reply.request, copy.handoffStart);
+  const dial = twiml.dial({
+    action: '/voice/dentbody/handoff-complete',
+    method: 'POST',
+    timeout: dentbodyBotConfig.handoff.ringTimeoutSeconds,
+    answerOnBridge: true,
+    callerId: dentbodyBotConfig.clinic.inboundTwilioNumber,
+  });
+  const screeningUrl = `${publicBaseUrl(reply.request)}/voice/dentbody/handoff-screen?parentCallSid=${encodeURIComponent(session.callSid)}`;
+  dial.number({ url: screeningUrl, method: 'POST' }, destination);
   return reply.type('text/xml').send(twiml.toString());
 }
 
@@ -157,15 +270,23 @@ export async function startDentbodyVoiceBot(
     const recordingConfiguration = dentbodyCallRecordingService.configuration();
 
     if (recordingConfiguration.requested && !recordingConfiguration.ready) {
+      session.recordingStatus = 'disabled';
       fastify.log.error({
         missingVariables: recordingConfiguration.missingVariables,
       }, 'Dentbody recording was requested but is not configured');
     }
 
     if (recordingConfiguration.ready) {
+      session.recordingStatus = 'starting';
       void dentbodyCallRecordingService.start(body.CallSid)
         .then(result => {
           if (result.status === 'started') {
+            const activeSession = dentbodySessionService.get(body.CallSid);
+            if (activeSession) {
+              activeSession.recordingStatus = result.recordingSid ? 'active' : 'failed';
+              activeSession.recordingSid = result.recordingSid;
+              dentbodySessionService.save(activeSession);
+            }
             fastify.log.info({
               callSid: body.CallSid,
               recordingSid: result.recordingSid,
@@ -174,9 +295,16 @@ export async function startDentbodyVoiceBot(
           }
         })
         .catch(error => {
+          const activeSession = dentbodySessionService.get(body.CallSid);
+          if (activeSession) {
+            activeSession.recordingStatus = 'failed';
+            dentbodySessionService.save(activeSession);
+          }
           // Recording is diagnostic only and must never interrupt patient calls.
           fastify.log.error({ err: error, callSid: body.CallSid }, 'Dentbody call recording failed');
         });
+    } else if (!recordingConfiguration.requested) {
+      session.recordingStatus = 'disabled';
     }
 
     return renderPrompt(reply, session, copy.greeting, false, recordingConfiguration.ready);
@@ -194,6 +322,54 @@ export function finalizeDentbodyCall(callSid: string): boolean {
 }
 
 export async function dentbodyVoiceBotRoutes(fastify: FastifyInstance): Promise<void> {
+  fastify.post('/dentbody/handoff-screen', async (request, reply) => {
+    const query = request.query as Record<string, string>;
+    const session = dentbodySessionService.get(query.parentCallSid || '');
+    const twiml = new VoiceResponse();
+    if (!session || !session.handoffAttempted) {
+      twiml.hangup();
+      return reply.type('text/xml').send(twiml.toString());
+    }
+
+    const gather = twiml.gather({
+      input: ['dtmf'],
+      numDigits: 1,
+      timeout: dentbodyBotConfig.handoff.screeningTimeoutSeconds,
+      action: `/voice/dentbody/handoff-accept?parentCallSid=${encodeURIComponent(session.callSid)}`,
+      method: 'POST',
+    });
+    appendSpoken(gather, reply.request, copy.handoffScreen);
+    twiml.hangup();
+    return reply.type('text/xml').send(twiml.toString());
+  });
+
+  fastify.post('/dentbody/handoff-accept', async (request, reply) => {
+    const query = request.query as Record<string, string>;
+    const body = request.body as Record<string, string>;
+    const session = dentbodySessionService.get(query.parentCallSid || '');
+    const twiml = new VoiceResponse();
+    if (!session || !session.handoffAttempted || body.Digits !== '1') {
+      twiml.hangup();
+      return reply.type('text/xml').send(twiml.toString());
+    }
+
+    session.handoffAccepted = true;
+    dentbodySessionService.save(session);
+    appendSpoken(twiml, reply.request, copy.handoffAccepted);
+    return reply.type('text/xml').send(twiml.toString());
+  });
+
+  fastify.post('/dentbody/handoff-complete', async (request, reply) => {
+    const body = request.body as Record<string, string>;
+    const session = dentbodySessionService.get(body.CallSid);
+    if (!session) return renderEnd(reply, copy.closing);
+    if (body.DialCallStatus === 'completed' && session.handoffAccepted) {
+      dentbodySessionService.delete(session.callSid);
+      return renderEnd(reply, copy.closing);
+    }
+    return renderPrompt(reply, session, copy.handoffNotAnswered);
+  });
+
   fastify.post('/dentbody/prompt', async (request, reply) => {
     const body = request.body as Record<string, string>;
     const session = dentbodySessionService.get(body.CallSid);
@@ -204,7 +380,7 @@ export async function dentbodyVoiceBotRoutes(fastify: FastifyInstance): Promise<
       dentbodySessionService.delete(session.callSid);
       return renderEnd(reply, copy.fallback);
     }
-    return renderPrompt(reply, session, copy.retry, true);
+    return renderRetryPrompt(reply, session);
   });
 
   fastify.post('/dentbody/answer', async (request, reply) => {
@@ -219,7 +395,11 @@ export async function dentbodyVoiceBotRoutes(fastify: FastifyInstance): Promise<
         dentbodySessionService.delete(session.callSid);
         return renderEnd(reply, copy.fallback);
       }
-      return renderPrompt(reply, session, copy.retry, true);
+      return renderRetryPrompt(reply, session);
+    }
+
+    if (isDentbodyHumanRequest(answer)) {
+      return handoffToHuman(fastify, reply, session);
     }
 
     const intents = parseDentbodyIntents(answer);
@@ -240,7 +420,7 @@ export async function dentbodyVoiceBotRoutes(fastify: FastifyInstance): Promise<
         dentbodySessionService.delete(session.callSid);
         return renderEnd(reply, copy.fallback);
       }
-      return renderPrompt(reply, session, copy.retry, true);
+      return renderRetryPrompt(reply, session);
     }
 
     session.failedAttempts = 0;
