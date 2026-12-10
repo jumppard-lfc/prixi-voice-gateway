@@ -131,6 +131,13 @@ test('registracia noveho pacienta sa ulozi pod presnym typom', async () => {
   assert.match(sentEvents[0].request.detail, /^Typ požiadavky: Registrácia nového pacienta\./);
   assert.match(sentEvents[0].request.detail, /Jazyk hovoru: SK\./);
   assert.match(sentEvents[0].request.detail, /Poisťovňa: Dôvera\./);
+  assert.deepEqual(sentSms, [{
+    healthcareProviderId: 158,
+    phoneNumber: '+421905111222',
+    message: 'MUDr. Kutakova: Vasa telefonicka poziadavka bola prijata. Ambulancia ju spracuje a v pripade potreby vas bude kontaktovat. PriXi',
+    idempotencyKey: `call-${callSid}-sms-kutakova-request-confirmation-sk`,
+  }]);
+  assert.ok(sentSms[0].message.length <= 160);
 });
 
 test('recept sa ulozi pod presnym podtypom a zachova ho v detaile', async () => {
@@ -152,6 +159,7 @@ test('recept sa ulozi pod presnym podtypom a zachova ho v detaile', async () => 
   assert.match(sentEvents[0].request.detail, /^Typ požiadavky: Recept na dlhodobo užívaný liek\./);
   assert.match(sentEvents[0].request.detail, /Ktorý liek potrebujete predpísať\?: Concor/);
   assert.equal(sentEvents[0].patient.existingPatient, true);
+  assert.equal(sentSms.length, 1);
 });
 
 test('akutna poziadavka sa mimo ordinacnych hodin normalne zaznamena pod presnym typom', async () => {
@@ -173,6 +181,7 @@ test('akutna poziadavka sa mimo ordinacnych hodin normalne zaznamena pod presnym
   assert.equal(sentEvents[0].request.type, 'acute_exam');
   assert.match(sentEvents[0].request.detail, /^Typ požiadavky: Akútne vyšetrenie\./);
   assert.match(sentEvents[0].request.detail, /Dva dni ma bolí hrdlo/);
+  assert.equal(sentSms.length, 1);
 });
 
 test('pri slovenskej poziadavke s prilohou posle jednosegmentovu SMS a nevytvori duplicitny EDS zaznam', async () => {
@@ -239,4 +248,22 @@ test('bot nepotvrdi ulozenie ked EDS zapis zlyha', async () => {
 
   assert.match(response.body, /nepodarilo vašu požiadavku bezpečne uložiť/);
   assert.doesNotMatch(response.body, /bezpečne zaznamenali/);
+  assert.equal(sentSms.length, 0);
+});
+
+test('zlyhanie potvrdzujucej SMS nezmeni uspesne ulozenu poziadavku na chybu', async () => {
+  prixiVoiceSmsService.send = async () => {
+    throw new Error('SMS unavailable');
+  };
+  const callSid = 'CA-KUTAKOVA-SMS-FAILURE-000000000001';
+  await incoming(callSid);
+  await answer(callSid, 'slovensky');
+  await answer(callSid, 'áno');
+  await answer(callSid, '1');
+  await provideSlovakPatient(callSid);
+  const response = await answer(callSid, 'áno');
+
+  assert.match(response.body, /bezpečne zaznamenali/);
+  assert.doesNotMatch(response.body, /nepodarilo vašu požiadavku bezpečne uložiť/);
+  assert.equal(sentEvents.length, 1);
 });

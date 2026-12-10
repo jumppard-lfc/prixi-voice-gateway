@@ -25,6 +25,11 @@ const attachmentSms: Record<KutakovaLanguage, string> = {
   en: 'MUDr. Kutakova: Attach your medical report in PriXi: https://prixi.sk/ordinacia/196/bot?fontSize=16&locale=en&parent_url=https%3A%2F%2Fkafit.sk%2F',
 };
 
+const requestConfirmationSms: Record<KutakovaLanguage, string> = {
+  sk: 'MUDr. Kutakova: Vasa telefonicka poziadavka bola prijata. Ambulancia ju spracuje a v pripade potreby vas bude kontaktovat. PriXi',
+  en: 'MUDr. Kutakova: Your telephone request was received. The practice will process it and contact you if necessary. PriXi',
+};
+
 const categoryLabels: Record<KutakovaRequestCategory, Record<KutakovaLanguage, string>> = {
   registration: { sk: 'Registrácia nového pacienta', en: 'New patient registration' },
   appointment: { sk: 'Objednanie na vyšetrenie', en: 'Appointment request' },
@@ -228,6 +233,20 @@ async function completeRequest(fastify: FastifyInstance, reply: FastifyReply, se
     // client type. EDS validates and labels these clinic-specific values.
     const result = await neurocentrumEdsService.sendPatientRequest(event as unknown as EdsPatientRequestEvent);
     fastify.log.info({ callSid: session.callSid, requestLabel: session.requestLabel, result }, 'MUDr. Kutakova production request stored in EDS');
+
+    try {
+      const smsResult = await prixiVoiceSmsService.send({
+        healthcareProviderId: Number(session.runtimeConfig?.healthcareProviderId) || 158,
+        phoneNumber: session.phone,
+        message: requestConfirmationSms[language],
+        idempotencyKey: `call-${session.callSid}-sms-kutakova-request-confirmation-${language}`,
+      });
+      fastify.log.info({ callSid: session.callSid, ...smsResult }, 'MUDr. Kutakova request confirmation SMS accepted by PriXi');
+    }
+    catch (error) {
+      fastify.log.error({ err: error, callSid: session.callSid }, 'Failed to send MUDr. Kutakova request confirmation SMS');
+    }
+
     return simpleEnd(reply, language, copy[language].completion);
   }
   catch (error) { fastify.log.error({ err: error, callSid: session.callSid }, 'Failed to store MUDr. Kutakova production request in EDS'); return simpleEnd(reply, language, copy[language].technical); }
