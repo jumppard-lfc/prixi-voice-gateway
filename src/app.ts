@@ -29,6 +29,8 @@ const HMIRA_GREETING_PATH = resolve(__dirname, 'assets/audio/hmira-1-greeting-v1
 const HMIRA_COMPLETION_PATH = resolve(__dirname, 'assets/audio/hmira-2-completion-v1.wav');
 const SKRIPKOVA_GREETING_PATH = resolve(__dirname, 'assets/audio/skripkova-1-greeting-v1.wav');
 const SKRIPKOVA_COMPLETION_PATH = resolve(__dirname, 'assets/audio/skripkova-2-completion-v1.wav');
+const AKUMEDICINA_GREETING_PATH = resolve(__dirname, 'assets/audio/akumedicina-01-greeting-v1.wav');
+const AKUMEDICINA_COMPLETION_PATH = resolve(__dirname, 'assets/audio/akumedicina-02-completion-v1.wav');
 
 function createPromptToneWav(): Buffer {
   const sampleRate = 8_000;
@@ -158,6 +160,32 @@ app.get('/media/skripkova-2-completion-v1.wav', async (_request, reply) => {
       .header('Content-Length', audioStats.size)
       .header('Cache-Control', 'public, max-age=31536000, immutable')
       .send(createReadStream(SKRIPKOVA_COMPLETION_PATH));
+  } catch {
+    return reply.code(404).send();
+  }
+});
+
+app.get('/media/akumedicina-01-greeting-v1.wav', async (_request, reply) => {
+  try {
+    const audioStats = statSync(AKUMEDICINA_GREETING_PATH);
+    return reply
+      .type('audio/wav')
+      .header('Content-Length', audioStats.size)
+      .header('Cache-Control', 'public, max-age=31536000, immutable')
+      .send(createReadStream(AKUMEDICINA_GREETING_PATH));
+  } catch {
+    return reply.code(404).send();
+  }
+});
+
+app.get('/media/akumedicina-02-completion-v1.wav', async (_request, reply) => {
+  try {
+    const audioStats = statSync(AKUMEDICINA_COMPLETION_PATH);
+    return reply
+      .type('audio/wav')
+      .header('Content-Length', audioStats.size)
+      .header('Cache-Control', 'public, max-age=31536000, immutable')
+      .send(createReadStream(AKUMEDICINA_COMPLETION_PATH));
   } catch {
     return reply.code(404).send();
   }
