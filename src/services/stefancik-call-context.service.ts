@@ -76,6 +76,23 @@ export function isStefancikRequestWindowOpen(config: ClinicConfig, now: DateTime
   return current >= from && current < to;
 }
 
+export function isStefancikResultsPhoneWindowOpen(config: ClinicConfig, now: DateTime = DateTime.now()): boolean {
+  if (config.enabled === false || config.voiceBotEnabled === false) return false;
+  if (config.availability?.status === 'vacation' || config.availability?.status === 'disabled') return false;
+  const localNow = now.setZone(config.timezone || stefancikBotConfig.clinic.timezone);
+  if (localNow.weekday > 5) return false;
+  const from = minutes(stefancikBotConfig.resultsPhoneWindow.from)!;
+  const to = minutes(stefancikBotConfig.resultsPhoneWindow.to)!;
+  const current = localNow.hour * 60 + localNow.minute;
+  return current >= from && current < to;
+}
+
+export function isStefancikResultsContactTime(config: ClinicConfig, now: DateTime = DateTime.now()): boolean {
+  return isStefancikOfficeOpen(config, now)
+    || isStefancikRequestWindowOpen(config, now)
+    || isStefancikResultsPhoneWindowOpen(config, now);
+}
+
 function spokenTime(value: string): string | undefined {
   const parsed = minutes(value);
   if (parsed === undefined) return undefined;

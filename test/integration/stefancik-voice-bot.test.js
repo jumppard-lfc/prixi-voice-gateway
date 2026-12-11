@@ -197,3 +197,14 @@ test('mimo ranného okna liekový odkaz neprijme, ale výsledky správne odkáž
   assert.equal(sentEvents.length, 0);
   Settings.now = () => Date.parse('2026-11-23T08:00:00+01:00');
 });
+
+test('v utorok medzi 10:30 a 12:00 nepovažuje výsledkový telefonát za volanie po ordinačných hodinách', async () => {
+  Settings.now = () => Date.parse('2026-11-24T11:00:00+01:00');
+  await incoming('CA-STEFANCIK-RESULTS-TUESDAY-1');
+  const results = await answer('CA-STEFANCIK-RESULTS-TUESDAY-1', 'výsledky');
+
+  assert.doesNotMatch(results.body, /už teraz neordinuje/);
+  assert.match(results.body, /medzi desiatou tridsať a dvanástou/);
+  assert.equal(sentEvents.length, 0);
+  Settings.now = () => Date.parse('2026-11-23T08:00:00+01:00');
+});

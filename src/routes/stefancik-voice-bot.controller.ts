@@ -7,8 +7,8 @@ import { prixiService } from '../services/prixi.service';
 import { prixiVoiceSmsService } from '../services/prixi-voice-sms.service';
 import {
   buildStefancikOfficeHoursMessage,
-  isStefancikOfficeOpen,
   isStefancikRequestWindowOpen,
+  isStefancikResultsContactTime,
 } from '../services/stefancik-call-context.service';
 import { parseStefancikRequestType } from '../services/stefancik-nlu.service';
 import { StefancikSession, stefancikSessionService } from '../services/stefancik-session.service';
@@ -87,7 +87,7 @@ function requestDetail(session: StefancikSession): string {
         ? 'Pacient bol nasmerovaný do eČakárne; SMS s odkazom bola vyžiadaná.'
         : 'Pacient bol nasmerovaný do eČakárne; odkaz bol nadiktovaný.';
     case 'results':
-      return isStefancikOfficeOpen(session.config)
+      return isStefancikResultsContactTime(session.config)
         ? 'Pacient bol požiadaný, aby zavolal v pracovný deň medzi 10:30 a 12:00.'
         : 'Volanie mimo ordinačných hodín; pacient bol požiadaný, aby zavolal v pracovný deň medzi 10:30 a 12:00.';
     case 'prescription':
@@ -293,7 +293,7 @@ export async function stefancikVoiceBotRoutes(fastify: FastifyInstance): Promise
         fastify,
         reply,
         session,
-        isStefancikOfficeOpen(session.config, DateTime.now()) ? copy.results : copy.resultsClosed
+        isStefancikResultsContactTime(session.config, DateTime.now()) ? copy.results : copy.resultsClosed
       );
     }
     if (requestType === 'office_hours') {

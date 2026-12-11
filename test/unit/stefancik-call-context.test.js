@@ -5,6 +5,8 @@ const {
   buildStefancikOfficeHoursMessage,
   isStefancikOfficeOpen,
   isStefancikRequestWindowOpen,
+  isStefancikResultsContactTime,
+  isStefancikResultsPhoneWindowOpen,
 } = require('../../src/services/stefancik-call-context.service');
 const { parseStefancikRequestType } = require('../../src/services/stefancik-nlu.service');
 
@@ -49,6 +51,18 @@ test('odlišuje konfigurované ordinačné hodiny od ranného okna PriXi', () =>
   assert.equal(isStefancikOfficeOpen(config, tuesdayAfternoon), true);
   assert.equal(isStefancikRequestWindowOpen(config, tuesdayMorning), true);
   assert.equal(isStefancikRequestWindowOpen(config, tuesdayAfternoon), false);
+});
+
+test('telefonický interval pre výsledky platí v pracovné dni od 10:30 do 12:00 nezávisle od ordinačných hodín', () => {
+  const tuesdayResultsTime = DateTime.fromISO('2026-11-24T11:00:00+01:00');
+  const tuesdayAfterResults = DateTime.fromISO('2026-11-24T12:00:00+01:00');
+  const saturdayResultsTime = DateTime.fromISO('2026-11-28T11:00:00+01:00');
+
+  assert.equal(isStefancikOfficeOpen(config, tuesdayResultsTime), false);
+  assert.equal(isStefancikResultsPhoneWindowOpen(config, tuesdayResultsTime), true);
+  assert.equal(isStefancikResultsContactTime(config, tuesdayResultsTime), true);
+  assert.equal(isStefancikResultsPhoneWindowOpen(config, tuesdayAfterResults), false);
+  assert.equal(isStefancikResultsPhoneWindowOpen(config, saturdayResultsTime), false);
 });
 
 test('číta ordinačné hodiny z PriXi a pri chýbajúcej konfigurácii použije fotografiu', () => {
