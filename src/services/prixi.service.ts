@@ -10,6 +10,7 @@ import { skripkovaBotConfig } from '../config/skripkova.config';
 import { gyncentrumBotConfig } from '../config/gyncentrum.config';
 import { nimalaBotConfig } from '../config/nimala.config';
 import { akumedicinaBotConfig } from '../config/akumedicina.config';
+import { hmirovaBotConfig } from '../config/hmirova.config';
 
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -86,6 +87,18 @@ export class PrixiService {
    * Provides a fallback configuration if the API call fails or times out.
    */
   async getConfig(phoneNumber: string): Promise<ClinicConfig> {
+    if (
+      phoneNumber === hmirovaBotConfig.clinic.inboundTwilioNumber
+      || phoneNumber === hmirovaBotConfig.clinic.routingPhoneNumber
+    ) {
+      return {
+        clinicId: hmirovaBotConfig.clinic.clinicId,
+        voiceBotEnabled: true,
+        timezone: hmirovaBotConfig.clinic.timezone,
+        pediatricMode: true,
+      };
+    }
+
     if (
       phoneNumber === akumedicinaBotConfig.clinic.inboundTwilioNumber
       || phoneNumber === akumedicinaBotConfig.clinic.routingPhoneNumber

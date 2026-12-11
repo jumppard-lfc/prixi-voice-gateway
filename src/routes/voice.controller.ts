@@ -36,6 +36,7 @@ import { stefancikBotConfig } from '../config/stefancik.config';
 import { finalizeAbandonedStefancikCall, startStefancikVoiceBot } from './stefancik-voice-bot.controller';
 import { lenerovaBotConfig } from '../config/lenerova.config';
 import { akumedicinaBotConfig } from '../config/akumedicina.config';
+import { hmirovaBotConfig } from '../config/hmirova.config';
 import { finalizeAbandonedLenerovaCall, startLenerovaVoiceBot } from './lenerova-voice-bot.controller';
 import { DateTime } from 'luxon';
 import {
@@ -107,6 +108,9 @@ const LENEROVA_CLINIC_ID = lenerovaBotConfig.clinic.clinicId;
 const AKUMEDICINA_TWILIO_PHONE_NUMBER = akumedicinaBotConfig.clinic.inboundTwilioNumber;
 const AKUMEDICINA_ROUTING_PHONE_NUMBER = akumedicinaBotConfig.clinic.routingPhoneNumber;
 const AKUMEDICINA_CLINIC_ID = akumedicinaBotConfig.clinic.clinicId;
+const HMIROVA_TWILIO_PHONE_NUMBER = hmirovaBotConfig.clinic.inboundTwilioNumber;
+const HMIROVA_ROUTING_PHONE_NUMBER = hmirovaBotConfig.clinic.routingPhoneNumber;
+const HMIROVA_CLINIC_ID = hmirovaBotConfig.clinic.clinicId;
 const UNRESOLVED_CLINIC_IDS = new Set(['', 'orphan', 'fallback', 'local-dev']);
 const KLOSTERMANN_SK_GREETING = 'Dobrý deň, dovolali ste sa do Ortodoncia Klostermann. Aby ste nemuseli čakať, posielame Vám SMS správu s odkazom na objednanie. Ďakujeme.';
 const KLOSTERMANN_EN_GREETING = 'Hello, you have reached Klostermann Orthodontics. So that you don’t have to wait, we will send you an SMS with a link to order. Thank you.';
@@ -125,6 +129,8 @@ const SKRIPKOVA_GREETING_FILE = resolve(__dirname, '../assets/audio/skripkova-1-
 const SKRIPKOVA_COMPLETION_FILE = resolve(__dirname, '../assets/audio/skripkova-2-completion-v1.wav');
 const AKUMEDICINA_GREETING_FILE = resolve(__dirname, '../assets/audio/akumedicina-01-greeting-v1.wav');
 const AKUMEDICINA_COMPLETION_FILE = resolve(__dirname, '../assets/audio/akumedicina-02-completion-v1.wav');
+const HMIROVA_GREETING_FILE = resolve(__dirname, '../assets/audio/hmirova-01-greeting-v1.wav');
+const HMIROVA_COMPLETION_FILE = resolve(__dirname, '../assets/audio/hmirova-02-completion-v1.wav');
 
 function hasZdrahalovaAudio(key: ZdrahalovaAudioKey): boolean {
   return existsSync(resolve(__dirname, '../assets/audio', zdrahalovaAudioFiles[key]));
@@ -210,6 +216,7 @@ const PROTECTED_PRODUCTION_TWILIO_NUMBERS = new Set([
   LENEROVA_TWILIO_PHONE_NUMBER,
   LENEROVA_ROUTING_PHONE_NUMBER,
   AKUMEDICINA_TWILIO_PHONE_NUMBER,
+  HMIROVA_TWILIO_PHONE_NUMBER,
   '+421800232793',
 ].filter(Boolean));
 
@@ -251,6 +258,12 @@ function isAkumedicinaRoute(value?: string): boolean {
   const normalizedValue = normalizeSlovakPhoneAddress(value);
   return normalizedValue === AKUMEDICINA_TWILIO_PHONE_NUMBER
     || normalizedValue === AKUMEDICINA_ROUTING_PHONE_NUMBER;
+}
+
+function isHmirovaRoute(value?: string): boolean {
+  const normalizedValue = normalizeSlovakPhoneAddress(value);
+  return normalizedValue === HMIROVA_TWILIO_PHONE_NUMBER
+    || normalizedValue === HMIROVA_ROUTING_PHONE_NUMBER;
 }
 
 function isPopradOncologyRoute(value?: string): boolean {
@@ -373,6 +386,7 @@ function assertClinicRoutingIsolation(
     [LENEROVA_TWILIO_PHONE_NUMBER, LENEROVA_CLINIC_ID],
     [LENEROVA_ROUTING_PHONE_NUMBER, LENEROVA_CLINIC_ID],
     [AKUMEDICINA_ROUTING_PHONE_NUMBER, AKUMEDICINA_CLINIC_ID],
+    [HMIROVA_ROUTING_PHONE_NUMBER, HMIROVA_CLINIC_ID],
     ...Array.from(POPRAD_ONCOLOGY_ROUTING_PHONE_NUMBERS, phoneNumber => [phoneNumber, POPRAD_ONCOLOGY_CLINIC_ID] as [string, string]),
   ]);
   const expectedClinicId = protectedRoutes.get(normalizedRoute);
@@ -480,6 +494,7 @@ export async function voiceRoutes(fastify: FastifyInstance) {
     const isStefancikDedicatedDestination = normalizedTo === STEFANCIK_TWILIO_PHONE_NUMBER;
     const isLenerovaDedicatedDestination = normalizedTo === LENEROVA_TWILIO_PHONE_NUMBER;
     const isAkumedicinaDedicatedDestination = normalizedTo === AKUMEDICINA_TWILIO_PHONE_NUMBER;
+    const isHmirovaDedicatedDestination = normalizedTo === HMIROVA_TWILIO_PHONE_NUMBER;
     const isOtherDedicatedDestination = normalizedTo === CELKOVA_PHONE_NUMBER
       || normalizedTo === ELISSEA_TWILIO_PHONE_NUMBER
       || normalizedTo === KOLLAR_TWILIO_PHONE_NUMBER
@@ -490,6 +505,7 @@ export async function voiceRoutes(fastify: FastifyInstance) {
       || isStefancikDedicatedDestination
       || isLenerovaDedicatedDestination
       || isAkumedicinaDedicatedDestination
+      || isHmirovaDedicatedDestination
       || normalizedTo === BENOVA_BALOGHOVA_PHONE_NUMBER
       || normalizedTo === KUTAKOVA_PHONE_NUMBER
       || normalizedTo === normalizeSlovakPhoneAddress(novotnyVoiceBotPhoneNumber)
@@ -510,6 +526,7 @@ export async function voiceRoutes(fastify: FastifyInstance) {
       || isStefancikDedicatedDestination
       || isLenerovaDedicatedDestination
       || isAkumedicinaDedicatedDestination
+      || isHmirovaDedicatedDestination
       || normalizedTo === CELKOVA_PHONE_NUMBER
       || normalizedTo === BENOVA_BALOGHOVA_PHONE_NUMBER
       || normalizedTo === KUTAKOVA_PHONE_NUMBER
@@ -702,6 +719,9 @@ export async function voiceRoutes(fastify: FastifyInstance) {
     } else if (isAkumedicinaDedicatedDestination) {
       forwardedFrom = AKUMEDICINA_ROUTING_PHONE_NUMBER;
       fastify.log.info({ from: fromNumber, to: body.To, carrierForwardedFrom }, 'Applied routing for Akumedicina MUDr. Ivana Sanderova');
+    } else if (isHmirovaDedicatedDestination) {
+      forwardedFrom = HMIROVA_ROUTING_PHONE_NUMBER;
+      fastify.log.info({ from: fromNumber, to: body.To, carrierForwardedFrom }, 'Applied routing for Moj pediater MUDr. Lea Hmirova');
     } else if (
       isSkripkovaDedicatedDestination
       || isSkripkovaRoute(body.To)
@@ -780,11 +800,12 @@ export async function voiceRoutes(fastify: FastifyInstance) {
       const isZdrahalovaNumber = isZdrahalovaRoute(forwardedFrom);
       const isSkripkovaNumber = isSkripkovaRoute(forwardedFrom);
       const isAkumedicinaNumber = isAkumedicinaRoute(forwardedFrom);
+      const isHmirovaNumber = isHmirovaRoute(forwardedFrom);
       const isPopradOncologyNumber = isPopradOncologyRoute(forwardedFrom);
       const isGyncentrumNumber = isGyncentrumRoute(forwardedFrom);
       const isDobrovodskaNumber = isDobrovodskaRoute(forwardedFrom) || isDobrovodskaRoute(body.To) || isDobrovodskaRoute(carrierForwardedFrom);
       const isDobrovodskaVacation = isDobrovodskaNumber && isDobrovodskaVacationDay();
-      const isDedicatedVoiceBotNumber = isCelkovaNumber || isBenovaBaloghovaNumber || isNovotnyNumber || isHmiraNumber || isZdrahalovaNumber || isSkripkovaNumber || isAkumedicinaNumber || isPopradOncologyNumber;
+      const isDedicatedVoiceBotNumber = isCelkovaNumber || isBenovaBaloghovaNumber || isNovotnyNumber || isHmiraNumber || isZdrahalovaNumber || isSkripkovaNumber || isAkumedicinaNumber || isHmirovaNumber || isPopradOncologyNumber;
 
       if (isZdrahalovaNumber) {
         const availability = await resolveZdrahalovaCallAvailability(fastify);
@@ -816,24 +837,26 @@ export async function voiceRoutes(fastify: FastifyInstance) {
       const dentalMode = isNovotnyNumber || isHmiraNumber;
       const greeting = isSkripkovaNumber
         ? skripkovaBotConfig.copy.greeting
-        : isAkumedicinaNumber
-          ? akumedicinaBotConfig.copy.greeting
-        : isZdrahalovaNumber
-          ? ZDRAHALOVA_PEDIATRIC_GREETING
-          : isPopradOncologyNumber
-            ? POPRAD_ONCOLOGY_GREETING
-            : isGyncentrumNumber
-              ? gyncentrumBotConfig.copy.greeting
-              : (config.greetingMessage
-                || (isBenovaBaloghovaNumber
-                  ? ORTHOPEDIC_GREETING
-                  : isHmiraNumber
-                    ? HMIRA_DENTAL_GREETING
-                    : dentalMode
-                      ? NOVOTNY_DENTAL_GREETING
-                      : pediatricMode
-                        ? PEDIATRIC_GREETING
-                        : DEFAULT_GREETING));
+        : isHmirovaNumber
+          ? hmirovaBotConfig.copy.greeting
+          : isAkumedicinaNumber
+            ? akumedicinaBotConfig.copy.greeting
+            : isZdrahalovaNumber
+              ? ZDRAHALOVA_PEDIATRIC_GREETING
+              : isPopradOncologyNumber
+                ? POPRAD_ONCOLOGY_GREETING
+                : isGyncentrumNumber
+                  ? gyncentrumBotConfig.copy.greeting
+                  : (config.greetingMessage
+                    || (isBenovaBaloghovaNumber
+                      ? ORTHOPEDIC_GREETING
+                      : isHmiraNumber
+                        ? HMIRA_DENTAL_GREETING
+                        : dentalMode
+                          ? NOVOTNY_DENTAL_GREETING
+                          : pediatricMode
+                            ? PEDIATRIC_GREETING
+                            : DEFAULT_GREETING));
 
       if (isDobrovodskaVacation) {
         twiml.say(
@@ -850,6 +873,8 @@ export async function voiceRoutes(fastify: FastifyInstance) {
         twiml.play(`${getPublicBaseUrl(request)}${skripkovaBotConfig.copy.greetingAudioPath}`);
       } else if (isAkumedicinaNumber && existsSync(AKUMEDICINA_GREETING_FILE)) {
         twiml.play(`${getPublicBaseUrl(request)}${akumedicinaBotConfig.copy.greetingAudioPath}`);
+      } else if (isHmirovaNumber && existsSync(HMIROVA_GREETING_FILE)) {
+        twiml.play(`${getPublicBaseUrl(request)}${hmirovaBotConfig.copy.greetingAudioPath}`);
       } else if (isGyncentrumNumber) {
         for (const segment of gyncentrumBotConfig.copy.greetingSegments) {
           twiml.say(
@@ -873,7 +898,7 @@ export async function voiceRoutes(fastify: FastifyInstance) {
         action: `/voice/record-problem?forwardedFrom=${encodeURIComponent(forwardedFrom)}&pediatricMode=${pediatricMode}&dentalMode=${dentalMode}&dobrovodskaVacation=${isDobrovodskaVacation}`,
         playBeep: true,
         maxLength: 120,
-        timeout: dentalMode || isZdrahalovaNumber || isSkripkovaNumber || isAkumedicinaNumber || isPopradOncologyNumber ? 3 : 10
+        timeout: dentalMode || isZdrahalovaNumber || isSkripkovaNumber || isAkumedicinaNumber || isHmirovaNumber || isPopradOncologyNumber ? 3 : 10
       });
 
       return reply.type('text/xml').send(twiml.toString());
@@ -923,8 +948,9 @@ export async function voiceRoutes(fastify: FastifyInstance) {
     const isZdrahalovaNumber = isZdrahalovaRoute(forwardedFrom);
     const isSkripkovaNumber = isSkripkovaRoute(forwardedFrom);
     const isAkumedicinaNumber = isAkumedicinaRoute(forwardedFrom);
+    const isHmirovaNumber = isHmirovaRoute(forwardedFrom);
     const isPopradOncologyNumber = isPopradOncologyRoute(forwardedFrom);
-    if (isDobrovodskaNumber || dentalMode || isZdrahalovaNumber || isSkripkovaNumber || isAkumedicinaNumber || isPopradOncologyNumber) {
+    if (isDobrovodskaNumber || dentalMode || isZdrahalovaNumber || isSkripkovaNumber || isAkumedicinaNumber || isHmirovaNumber || isPopradOncologyNumber) {
       const completedDraft = updateVoicemailDraft(body.CallSid, {
         callCompleted: true,
         callEndedAt: new Date().toISOString(),
@@ -944,6 +970,8 @@ export async function voiceRoutes(fastify: FastifyInstance) {
         twiml.play(`${getPublicBaseUrl(request)}${skripkovaBotConfig.copy.completionAudioPath}`);
       } else if (isAkumedicinaNumber && existsSync(AKUMEDICINA_COMPLETION_FILE)) {
         twiml.play(`${getPublicBaseUrl(request)}${akumedicinaBotConfig.copy.completionAudioPath}`);
+      } else if (isHmirovaNumber && existsSync(HMIROVA_COMPLETION_FILE)) {
+        twiml.play(`${getPublicBaseUrl(request)}${hmirovaBotConfig.copy.completionAudioPath}`);
       } else {
         twiml.say(
           { language: 'sk-SK', voice: 'Google.sk-SK-Wavenet-A' as any },
@@ -951,13 +979,15 @@ export async function voiceRoutes(fastify: FastifyInstance) {
             ? 'Ďakujeme, vašu požiadavku sme zaznamenali. Ambulancia sa vám ozve najneskôr do 24 hodín. Dovidenia.'
             : isSkripkovaNumber
               ? skripkovaBotConfig.copy.completion
-              : isAkumedicinaNumber
-                ? akumedicinaBotConfig.copy.completion
-              : isZdrahalovaNumber
-                ? ZDRAHALOVA_PEDIATRIC_COMPLETION
-                : isPopradOncologyNumber
-                  ? POPRAD_ONCOLOGY_COMPLETION
-                  : getDentalCompletion(forwardedFrom)
+              : isHmirovaNumber
+                ? hmirovaBotConfig.copy.completion
+                : isAkumedicinaNumber
+                  ? akumedicinaBotConfig.copy.completion
+                  : isZdrahalovaNumber
+                    ? ZDRAHALOVA_PEDIATRIC_COMPLETION
+                    : isPopradOncologyNumber
+                      ? POPRAD_ONCOLOGY_COMPLETION
+                      : getDentalCompletion(forwardedFrom)
         );
       }
       twiml.hangup();
@@ -1085,15 +1115,17 @@ export async function voiceRoutes(fastify: FastifyInstance) {
               ? 'Telefonická požiadavka pacienta pre oddelenie klinickej onkológie v slovenčine. Pacient môže na začiatku uviesť svoje meno; zachovaj všetky údaje v prepise.'
               : isSkripkovaRoute(forwardedFrom)
                 ? 'Telefonická požiadavka volajúceho pre pediatrickú ambulanciu MUDr. Škripkovej v slovenčine. Volajúci uvádza svoje meno a dôvod volania v jednej odpovedi; zachovaj všetky údaje v prepise.'
-                : isAkumedicinaRoute(forwardedFrom)
-                  ? 'Telefonická požiadavka pacienta pre ambulanciu MUDr. Ivany Šanderovej v slovenčine. Pacient uvádza meno, rok narodenia a dôvod volania v jednej odpovedi; zachovaj všetky údaje v prepise.'
-                : isZdrahalovaRoute(forwardedFrom)
-                  ? 'Telefonická požiadavka rodiča pre pediatrickú ambulanciu v slovenčine. Rodič môže uviesť meno dieťaťa a následne zdravotnú alebo administratívnu požiadavku; zachovaj všetky údaje v prepise.'
-                  : pediatricMode
-                    ? 'Telefonická požiadavka rodiča pre pediatrickú ambulanciu v slovenčine.'
-                    : dentalMode
-                      ? 'Telefonická požiadavka pacienta pre zubnú ambulanciu v slovenčine. Pacient môže na začiatku uviesť svoje meno; zachovaj ho v prepise.'
-                      : 'Telefonická požiadavka pacienta pre lekársku ambulanciu v slovenčine.')
+                : isHmirovaRoute(forwardedFrom)
+                  ? 'Telefonická požiadavka rodiča pre pediatrickú ambulanciu MUDr. Ley Hmírovej v slovenčine. Volajúci uvádza meno dieťaťa, rok jeho narodenia a dôvod volania v jednej odpovedi; zachovaj všetky údaje v prepise.'
+                  : isAkumedicinaRoute(forwardedFrom)
+                    ? 'Telefonická požiadavka pacienta pre ambulanciu MUDr. Ivany Šanderovej v slovenčine. Pacient uvádza meno, rok narodenia a dôvod volania v jednej odpovedi; zachovaj všetky údaje v prepise.'
+                    : isZdrahalovaRoute(forwardedFrom)
+                      ? 'Telefonická požiadavka rodiča pre pediatrickú ambulanciu v slovenčine. Rodič môže uviesť meno dieťaťa a následne zdravotnú alebo administratívnu požiadavku; zachovaj všetky údaje v prepise.'
+                      : pediatricMode
+                        ? 'Telefonická požiadavka rodiča pre pediatrickú ambulanciu v slovenčine.'
+                        : dentalMode
+                          ? 'Telefonická požiadavka pacienta pre zubnú ambulanciu v slovenčine. Pacient môže na začiatku uviesť svoje meno; zachovaj ho v prepise.'
+                          : 'Telefonická požiadavka pacienta pre lekársku ambulanciu v slovenčine.')
         ]);
         const birthYearTranscript = normalizeBirthYearTranscript(rawBirthYearTranscript);
 
